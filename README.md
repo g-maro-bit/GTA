@@ -2,6 +2,16 @@
 
 Jogo 3D de navegador, de mundo aberto e inspirado em jogos de crime na cidade grande: você é um ladrão numa cidade com carros, motos, lojas e pedestres.
 
+## 2 jogadores (um aparelho para cada)
+
+1. No primeiro aparelho, toque em **👥 CRIAR SALA**. Aparece um código de 4 números.
+2. No segundo, toque em **🔑 ENTRAR NA SALA**, digite o código e toque em ENTRAR. O jogo começa sozinho.
+3. No primeiro, toque em **JOGAR**.
+
+Cada um vê o outro na cidade: o amigo usa roupa azul e tem a placa AMIGO em cima. No minimapa ele aparece como uma seta azul, e quando dirige você vê o carro ou a moto dele. Cada aparelho roda a sua própria cidade (trânsito, polícia, dinheiro e estrelas são de cada um). Só a posição dos dois ladrões é trocada.
+
+Os aparelhos precisam de internet. A conexão é direta entre eles (WebRTC). O servidor público gratuito do PeerJS só serve para um aparelho achar o outro pelo código.
+
 ## Versão Brasília
 
 A cidade agora é um trecho **inspirado na Asa Sul de Brasília** (não é cópia de nenhum lugar real), em escala real (1 unidade = 1 metro), com uns 620 x 620 m jogáveis:
@@ -34,4 +44,4 @@ Nasceu da v11 de `g-maro-bit/super-herois` (sem os heróis).
 
 Cidade (prédios, vias, texturas de fachada, cobogó, azulejos, gramado e placas): tudo desenhado por código no próprio `index.html`, sem imagens de terceiros.
 
-Personagens humanos: Quaternius (https://quaternius.com), licença CC0 1.0 (domínio público), em `models/` com o texto da licença. three.js (MIT) em `vendor/`. Ícones (`icons/`) desenhados para a Cidade X por script (silhueta de prédios e um X), sem arte de terceiros.
+Personagens humanos: Quaternius (https://quaternius.com), licença CC0 1.0 (domínio público), em `models/` com o texto da licença. three.js (MIT) em `vendor/`. PeerJS 1.5.4 (MIT, licença em `vendor/peerjs.LICENSE`) em `vendor/peerjs.min.js`, para o modo de 2 jogadores. Ícones (`icons/`) desenhados para a Cidade X por script (silhueta de prédios e um X), sem arte de terceiros.

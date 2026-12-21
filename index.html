@@ -31,6 +31,13 @@
   #start h1{margin:0;font-size:clamp(28px,6vw,54px);color:#ffd21f;-webkit-text-stroke:2px #222;text-shadow:0 5px 0 #222;letter-spacing:1px;text-align:center}
   #start .sub{background:#fff;border:3px solid #222;border-radius:12px;padding:6px 14px;font-weight:bold;margin-top:10px;box-shadow:0 3px 0 #222;text-align:center}
   #play{pointer-events:auto;background:#e3000b;color:#fff;font-size:28px;font-weight:bold;border:4px solid #222;border-radius:18px;padding:12px 46px;box-shadow:0 6px 0 #222;cursor:pointer;font-family:inherit}
+  #mp{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;pointer-events:auto}
+  #mp button,#mpgo{pointer-events:auto;background:#ffd21f;color:#222;font-size:17px;font-weight:bold;border:3px solid #222;border-radius:14px;padding:8px 14px;box-shadow:0 4px 0 #222;cursor:pointer;font-family:inherit}
+  #mpjoinbox{display:none;gap:8px;align-items:center;pointer-events:auto}
+  #mpcode{width:120px;font-size:30px;font-weight:bold;text-align:center;letter-spacing:6px;border:3px solid #222;border-radius:12px;padding:4px;font-family:inherit}
+  #mpmsg{background:#fff;border:3px solid #222;border-radius:12px;padding:6px 14px;font-weight:bold;text-align:center;max-width:92vw;box-shadow:0 3px 0 #222;pointer-events:auto}
+  #mpmsg:empty{display:none}
+  #mpmsg .big{font-size:40px;letter-spacing:6px;color:#e3000b}
   #play:active{transform:translateY(4px);box-shadow:0 2px 0 #222}
   #win{position:fixed;inset:0;display:none;align-items:center;justify-content:center;pointer-events:none}
   #win div{font-size:clamp(26px,6vw,48px);color:#ffd21f;-webkit-text-stroke:2px #222;text-shadow:0 5px 0 #222;font-weight:bold;text-align:center}
@@ -85,6 +92,7 @@
     <div class="pill" id="score" style="display:none">⭐ 0 / 0</div>
     <div class="pill" id="arrests" style="display:none">🚔 0 presos</div>
     <div class="pill" id="cash" style="background:#bff5c4">💵 R$ 0</div>
+    <div class="pill" id="mppill" style="display:none;background:#cfe0ff"></div>
     <div class="pill" id="goal">➜ Salve as pessoas!</div>
   </div>
   <div style="display:flex;flex-direction:column;align-items:flex-end;gap:8px">
@@ -119,7 +127,12 @@
     <h1>CIDADE X</h1>
     <div class="sub">Uma cidade de superquadras, pilotis e Eixão.<br>Pegue a arma, renda, fuja e gaste o dinheiro!</div>
   </div>
-  <button id="play">JOGAR</button>
+  <div style="display:flex;flex-direction:column;align-items:center;gap:10px">
+    <button id="play">JOGAR</button>
+    <div id="mp"><button id="mphost">👥 CRIAR SALA (2 jogadores)</button><button id="mpjoin">🔑 ENTRAR NA SALA</button></div>
+    <div id="mpjoinbox"><input id="mpcode" type="tel" inputmode="numeric" maxlength="4" placeholder="0000" autocomplete="off"><button id="mpgo">ENTRAR</button></div>
+    <div id="mpmsg"></div>
+  </div>
 </div>
 <div id="win"><div>CIDADE SALVA! 🎉</div></div>
 
@@ -127,6 +140,7 @@
 <script src="vendor/GLTFLoader.js"></script>
 <script src="vendor/SkeletonUtils.js"></script>
 <script src="vendor/meshopt_decoder.js"></script>
+<script src="vendor/peerjs.min.js"></script>
 <script>
 // ---------- personagens humanos (Quaternius, CC0) ----------
 const HUMANS = {};
@@ -2118,6 +2132,7 @@ function drawMap(px,pz,rot){
     mctx.fillStyle='#fff'; mctx.strokeStyle='#111'; mctx.lineWidth=2.5; mctx.beginPath(); mctx.arc(x,y,ir,0,Math.PI*2); mctx.fill(); mctx.stroke(); mctx.fillText(sd.icon,x,y+1); });
   { const ct = crimeTarget(); if(ct){ let cx = Math.max(14, Math.min(MAPRES-14, VX(ct.x))), cy = Math.max(14, Math.min(MAPRES-14, VZ(ct.z))); mctx.fillStyle = blinkOn ? '#ff2020' : '#2050ff'; mctx.strokeStyle='#111'; mctx.lineWidth=2.5; mctx.beginPath(); mctx.arc(cx,cy,13,0,Math.PI*2); mctx.fill(); mctx.stroke(); mctx.fillText('🚨',cx,cy+1); } }
   if(!inside) police.forEach(c=>{ const x = Math.max(8, Math.min(MAPRES-8, VX(c.x))), y = Math.max(8, Math.min(MAPRES-8, VZ(c.z))); mctx.fillStyle = blinkOn ? '#ff2020' : '#2050ff'; mctx.strokeStyle='#fff'; mctx.lineWidth=2; mctx.beginPath(); mctx.arc(x,y,big?5:8,0,Math.PI*2); mctx.fill(); mctx.stroke(); });
+  netMap(VX, VZ, big);
   const x = VX(px), y = VZ(pz), fx = Math.sin(rot), fz = Math.cos(rot);
   mctx.fillStyle='#ffd21f'; mctx.strokeStyle='#111'; mctx.lineWidth=2.5;
   mctx.beginPath(); mctx.moveTo(x+fx*12, y+fz*12); mctx.lineTo(x-fx*7+fz*7, y-fz*7-fx*7); mctx.lineTo(x-fx*3, y-fz*3); mctx.lineTo(x-fx*7-fz*7, y-fz*7+fx*7); mctx.closePath(); mctx.fill(); mctx.stroke();
@@ -2488,6 +2503,97 @@ document.getElementById('play').onclick = ()=>{
   resetGame();
 };
 
+// ---------- 2 jogadores: cada um no seu aparelho, ligados por um código de sala ----------
+// A conexão é direta entre os aparelhos (WebRTC, com a biblioteca PeerJS em vendor/). O servidor público do PeerJS só
+// apresenta um aparelho ao outro. Cada aparelho roda a sua cidade; só os dois ladrões (e o carro de cada um) são trocados.
+const NET = {peer:null, conn:null, code:'', host:false, last:null, sendT:0, fig:null, car:null, moto:null, tag:null};
+const NET_PREFIX = 'cidadex-sala-v1-';
+function netOpts(){ const q = new URLSearchParams(location.search).get('peer'); if(!q) return {debug:0};
+  const [host, port] = q.split(':'); return {host, port:+port||9000, path:'/', secure:false, debug:0}; }
+function netStatus(msg){ const el = document.getElementById('mpmsg'); if(el) el.innerHTML = msg; const p = document.getElementById('mppill'); if(p){ p.style.display = NET.code ? 'block' : 'none'; p.textContent = '👥 Sala '+NET.code+(NET.conn && NET.conn.open ? ' · amigo on-line' : ' · esperando'); } }
+function netWire(conn){
+  if(NET.conn && NET.conn !== conn) try{ NET.conn.close(); }catch(e){}
+  NET.conn = conn;
+  conn.on('open', ()=>{ toast('👥 Amigo conectado!'); netStatus('✅ Conectado! Código <b>'+NET.code+'</b>'); if(!NET.host && !playing){ document.getElementById('play').click(); heroes[current].position.x += 3; } netStatus(document.getElementById('mpmsg').innerHTML); });
+  conn.on('data', d=>{ if(d && d.p) NET.last = d; });
+  conn.on('close', ()=>{ if(NET.conn===conn){ NET.conn = null; NET.last = null; toast('👥 O amigo saiu'); netStatus(NET.host ? 'Sala <b>'+NET.code+'</b> · esperando o amigo…' : 'Conexão caiu. Entre de novo com o código.'); } });
+  conn.on('error', ()=>{});
+}
+function netHost(){
+  if(typeof Peer==='undefined'){ netStatus('Não deu para carregar o modo 2 jogadores.'); return; }
+  if(NET.peer) return;
+  NET.host = true; NET.code = String(1000 + Math.floor(Math.random()*9000));
+  netStatus('Criando sala…');
+  const peer = NET.peer = new Peer(NET_PREFIX+NET.code, netOpts());
+  peer.on('open', ()=>netStatus('Código da sala: <b class="big">'+NET.code+'</b><br>No outro aparelho: ENTRAR NA SALA e digite o código.'));
+  peer.on('connection', c=>netWire(c));
+  peer.on('error', e=>{ if(e.type==='unavailable-id'){ peer.destroy(); NET.peer = null; netHost(); } else if(e.type==='network' || e.type==='server-error' || e.type==='socket-error') netStatus('Sem internet para criar a sala. Tente de novo.'); });
+  peer.on('disconnected', ()=>{ try{ peer.reconnect(); }catch(e){} });
+}
+function netJoin(code){
+  code = String(code||'').replace(/\D/g,''); if(code.length !== 4){ netStatus('O código tem 4 números.'); return; }
+  if(typeof Peer==='undefined'){ netStatus('Não deu para carregar o modo 2 jogadores.'); return; }
+  if(NET.peer){ try{ NET.peer.destroy(); }catch(e){} NET.peer = null; }
+  NET.host = false; NET.code = code; netStatus('Entrando na sala '+code+'…');
+  const peer = NET.peer = new Peer(undefined, netOpts());
+  peer.on('open', ()=>{ const c = peer.connect(NET_PREFIX+code, {reliable:false, serialization:'json'}); netWire(c);
+    setTimeout(()=>{ if(NET.conn===c && !c.open) netStatus('Não achei a sala '+code+'. Confira o código (a sala precisa estar aberta no outro aparelho).'); }, 9000); });
+  peer.on('error', e=>{ if(e.type==='peer-unavailable') netStatus('Não achei a sala '+code+'. Confira o código.'); else if(e.type==='network' || e.type==='server-error' || e.type==='socket-error') netStatus('Sem internet para entrar na sala.'); });
+}
+// o amigo na tela: outro personagem (roupa azul), com o nome em cima
+function netMakeFriend(){
+  const f = makeFig({id:'amigo', name:'Amigo', suit:'#1f63c9', legs:'#20283a', boots:'#151515', belt:'#333333', buckle:'#c9a227', hair:'#2a1a10', height:1.8, realSkin:SKINS[1]});
+  const tag = textSprite('AMIGO', '#1f63c9', '#ffffff', 2.2); tag.position.y = 2.45; f.add(tag);
+  f.visible = false; scene.add(f); NET.fig = f; NET.tag = tag;
+  const car = new THREE.Group(), cm = new THREE.MeshStandardMaterial({color:0x1f63c9, roughness:0.3, metalness:0.45});
+  const body = new THREE.Mesh(T.cBody.geometry, cm); body.position.y = 0.85; car.add(body);
+  const cab = new THREE.Mesh(T.cCab.geometry, T.cCab.material); cab.position.set(-0.3,1.7,0); car.add(cab);
+  for(const [x,z] of [[1.4,1],[1.4,-1],[-1.4,1],[-1.4,-1]]){ const w = new THREE.Mesh(T.cWheel.geometry, T.cWheel.material); w.position.set(x,0.42,z); car.add(w); }
+  car.traverse(o=>{ if(o.isMesh){ o.castShadow = true; o.receiveShadow = true; } });
+  const moto = new THREE.Group();
+  const mb = new THREE.Mesh(T.mBody.geometry, cm); mb.position.y = 1.05; moto.add(mb);
+  const mt = new THREE.Mesh(T.mTank.geometry, cm); mt.position.set(0.35,1.45,0); moto.add(mt);
+  for(const x of [1,-1]){ const w = new THREE.Mesh(T.mWheel.geometry, T.mWheel.material); w.position.set(x,0.6,0); moto.add(w); }
+  car.visible = moto.visible = false; scene.add(car); scene.add(moto); NET.car = car; NET.moto = moto;
+}
+function netTick(dt){
+  const conn = NET.conn, on = conn && conn.open;
+  if(on && playing){ NET.sendT -= dt; if(NET.sendT <= 0){ NET.sendT = 0.08;
+    const p = heroes[current], u = p.userData;
+    const msg = {p:[+p.position.x.toFixed(2), +p.position.y.toFixed(2), +p.position.z.toFixed(2)], r:+p.rotation.y.toFixed(3), s:+(u.speedNow||0).toFixed(2), g:u.onGround?1:0, a:u.aim?1:0, in: inside ? inside.name : ''};
+    if(drive) msg.v = {t:drive.type, x:+drive.x.toFixed(2), z:+drive.z.toFixed(2), a:+drive.ang.toFixed(3)};
+    try{ conn.send(msg); }catch(e){} } }
+  if(!NET.fig){ if(!on) return; netMakeFriend(); }
+  const f = NET.fig, u = f.userData, d = on ? NET.last : null;
+  const sameRoom = d && (d.in || '') === (inside ? inside.name : '');
+  if(!d || !sameRoom){ f.visible = NET.car.visible = NET.moto.visible = false; return; }
+  const sc = inside ? inScene : scene; if(f.parent !== sc) sc.add(f);
+  const k = Math.min(1, dt*10);
+  if(d.v){ f.visible = false; const v = d.v.t==='car' ? NET.car : NET.moto, o = d.v.t==='car' ? NET.moto : NET.car; o.visible = false;
+    if(!v.visible){ v.position.set(d.v.x, 0, d.v.z); v.rotation.y = d.v.a; }
+    v.visible = !inside; v.position.x += (d.v.x - v.position.x)*k; v.position.z += (d.v.z - v.position.z)*k;
+    let da = d.v.a - v.rotation.y; da = Math.atan2(Math.sin(da), Math.cos(da)); v.rotation.y += da*k; return; }
+  NET.car.visible = NET.moto.visible = false;
+  if(!f.visible){ f.position.set(d.p[0], d.p[1], d.p[2]); f.rotation.y = d.r; }
+  f.visible = true;
+  if(f.position.distanceTo(_v1.set(d.p[0], d.p[1], d.p[2])) > 25) f.position.copy(_v1); else f.position.lerp(_v1, k);
+  let da = d.r - f.rotation.y; da = Math.atan2(Math.sin(da), Math.cos(da)); f.rotation.y += da*k;
+  u.speedNow = d.s; u.onGround = !!d.g; u.aim = !!d.a; u.flying = u.gliding = false; animateFig(f, dt, t);
+}
+// no minimapa: o amigo é uma seta azul
+function netMap(VX, VZ, big){
+  const d = NET.conn && NET.conn.open ? NET.last : null; if(!d) return;
+  if((d.in||'') !== (inside ? inside.name : '') && d.in) return;
+  const px = d.v ? d.v.x : d.p[0], pz = d.v ? d.v.z : d.p[2], rot = d.v ? d.v.a + Math.PI/2 : d.r;
+  const x = Math.max(8, Math.min(MAPRES-8, VX(px))), y = Math.max(8, Math.min(MAPRES-8, VZ(pz))), fx = Math.sin(rot), fz = Math.cos(rot);
+  mctx.fillStyle='#2f7bff'; mctx.strokeStyle='#fff'; mctx.lineWidth=2.5;
+  mctx.beginPath(); mctx.moveTo(x+fx*12, y+fz*12); mctx.lineTo(x-fx*7+fz*7, y-fz*7-fx*7); mctx.lineTo(x-fx*3, y-fz*3); mctx.lineTo(x-fx*7-fz*7, y-fz*7+fx*7); mctx.closePath(); mctx.fill(); mctx.stroke();
+}
+document.getElementById('mphost').onclick = ()=>{ document.getElementById('mpjoinbox').style.display = 'none'; netHost(); };
+document.getElementById('mpjoin').onclick = ()=>{ const b = document.getElementById('mpjoinbox'); b.style.display = 'flex'; document.getElementById('mpcode').focus(); netStatus('Digite o código que aparece no outro aparelho.'); };
+document.getElementById('mpgo').onclick = ()=>netJoin(document.getElementById('mpcode').value);
+document.getElementById('mpcode').addEventListener('keydown', e=>{ e.stopPropagation(); if(e.key==='Enter') netJoin(e.target.value); });
+
 // ---------- loop ----------
 const clock = new THREE.Clock(); let t = 0, frameN = 0;
 updatePatch(0,0);
@@ -2679,12 +2785,12 @@ function update(dt){
 }
 function loop(){
   const dt = Math.min(clock.getDelta(), 0.05);
-  update(dt); humanPass(dt); if(!inside) updateTreeCells(); renderer.render(inside ? inScene : scene, camera);
+  update(dt); netTick(dt); humanPass(dt); if(!inside) updateTreeCells(); renderer.render(inside ? inScene : scene, camera);
   requestAnimationFrame(loop);
 }
 loop();
 addEventListener('resize', ()=>{ camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth,innerHeight); });
-window.__game = {step:(n,dt=0.05)=>{ for(let i=0;i<n;i++) update(dt); }, NODES, EDGES, SPAWN, police, lock, startLockpick, lockPress, nearLockedDoor, takeLoot, buyClothes, openArcade, closeArcade, arcade, room:()=>room, cycleWeapon, grab, setFP:v=>firstPerson=v, walkers, thief, select:i=>select(i), hp:()=>heroes[current].userData.hp, hurt, isEating:()=>!!eat, crime, startCrime, getaway:()=>getaway, catchAll:()=>crime.robbers.forEach(catchRobber), traffic, toggleDrive, isDriving:()=>!!drive, setTod:v=>{tod=v; applyTime(); refreshEnv();}, setYaw:v=>{camYaw=v;}, heroes, people, zones, shops, select, enterShop, exitShop, setPow:v=>{powHeld=v;}, isInside:()=>!!inside, reset:resetGame, setJump:v=>{jumpHeld=v;}, start:()=>document.getElementById('play').click(), teleport:(x,y,z)=>{ heroes[current].position.set(x,y,z); }, camPos};
+window.__game = {NET, netHost, netJoin, step:(n,dt=0.05)=>{ for(let i=0;i<n;i++) update(dt); }, NODES, EDGES, SPAWN, police, lock, startLockpick, lockPress, nearLockedDoor, takeLoot, buyClothes, openArcade, closeArcade, arcade, room:()=>room, cycleWeapon, grab, setFP:v=>firstPerson=v, walkers, thief, select:i=>select(i), hp:()=>heroes[current].userData.hp, hurt, isEating:()=>!!eat, crime, startCrime, getaway:()=>getaway, catchAll:()=>crime.robbers.forEach(catchRobber), traffic, toggleDrive, isDriving:()=>!!drive, setTod:v=>{tod=v; applyTime(); refreshEnv();}, setYaw:v=>{camYaw=v;}, heroes, people, zones, shops, select, enterShop, exitShop, setPow:v=>{powHeld=v;}, isInside:()=>!!inside, reset:resetGame, setJump:v=>{jumpHeld=v;}, start:()=>document.getElementById('play').click(), teleport:(x,y,z)=>{ heroes[current].position.set(x,y,z); }, camPos};
 });
 </script>
 </body>
