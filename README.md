@@ -9,6 +9,8 @@ Jogo 3D de navegador, de mundo aberto e inspirado em jogos de crime na cidade gr
 - Loja de roupa: ✋ PEGAR no balcão compra roupa nova (R$ 60) e troca a cor da roupa do ladrão; com roupa nova a polícia para de procurar.
 - Estrelas de procurado (★): cada assalto sobe uma estrela e as viaturas perseguem o ladrão pelas ruas. Se encostarem, ele é preso (perde o dinheiro e a arma). Longe da polícia, ou escondido numa loja, as estrelas vão caindo.
 - Loja de videogame: os fliperamas funcionam (✋ PEGAR perto de um): jogo da cobrinha com setas na tela.
+- 6 residências (3 casas e 3 prédios) com porta trancada: perto da porta aparece 🔓 LOCKPICK. No minijogo, aperte 🔧 TENSOR e 🔑 GAZUA juntos quando a agulha passar na faixa verde (3 pinos abrem; 3 erros quebram a gazua). Lá dentro, ✋ PEGAR na cômoda pega o dinheiro, mas dispara o alarme (+1 estrela).
+- No computador: L abre o lockpick, J e K são os dois botões.
 - Estética realista: nada de peças de montar.
 
 Nasceu da v11 de `g-maro-bit/super-herois` (sem os heróis).
