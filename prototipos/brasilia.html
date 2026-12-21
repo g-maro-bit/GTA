@@ -1,0 +1,141 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Cidade X — protótipo Brasília</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#3f8fe0}#lbl{position:fixed;left:12px;bottom:12px;background:rgba(255,255,255,.92);border:3px solid #222;border-radius:12px;padding:6px 12px;font:bold 16px Trebuchet MS,sans-serif}</style></head>
+<body><div id="lbl"></div>
+<script src="../vendor/three.min.js"></script><script src="../vendor/GLTFLoader.js"></script><script src="../vendor/SkeletonUtils.js"></script><script src="../vendor/meshopt_decoder.js"></script>
+<script>
+// Protótipo: um pedaço de cidade inspirada na Asa Sul (superquadras, pilotis, Eixão, comércio local). 1 unidade = 1 metro.
+let seed = 7; const rnd = ()=>{ seed = (seed*16807)%2147483647; return (seed-1)/2147483646; }, rr = (a,b)=>a+rnd()*(b-a);
+const renderer = new THREE.WebGLRenderer({antialias:true}); renderer.setPixelRatio(1); renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.outputEncoding = THREE.sRGBEncoding; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x8cc4f2); scene.fog = new THREE.Fog(0x8cc4f2, 350, 1700);
+const camera = new THREE.PerspectiveCamera(55, innerWidth/innerHeight, 0.3, 4000);
+scene.add(new THREE.HemisphereLight(0xcfe6ff, 0x8a7a55, 0.75));
+const sun = new THREE.DirectionalLight(0xfff1d8, 1.25); sun.castShadow = true; sun.shadow.mapSize.set(2048,2048); scene.add(sun); scene.add(sun.target);
+const setSun = (cx,cz,span)=>{ sun.position.set(cx+span*0.6, span*1.2, cz+span*0.35); sun.target.position.set(cx,0,cz); Object.assign(sun.shadow.camera,{left:-span,right:span,top:span,bottom:-span,near:1,far:span*4}); sun.shadow.camera.updateProjectionMatrix(); sun.shadow.bias = -0.0004; };
+const M = (c,r=0.8,m=0)=>new THREE.MeshStandardMaterial({color:c, roughness:r, metalness:m});
+const tex = (w,h,draw,rx=1,ry=1)=>{ const c = document.createElement('canvas'); c.width=w; c.height=h; draw(c.getContext('2d'),w,h); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx,ry); t.anisotropy = 8; t.encoding = THREE.sRGBEncoding; return t; };
+const noise = (c,W,H,base,amt,n)=>{ c.fillStyle=base; c.fillRect(0,0,W,H); for(let i=0;i<n;i++){ const v=(Math.random()-0.5)*amt; c.fillStyle = v>0?`rgba(255,255,255,${v})`:`rgba(0,0,0,${-v})`; c.fillRect(Math.random()*W,Math.random()*H,2,2); } };
+const add = (geo, mat, x,y,z, cast=true)=>{ const m = new THREE.Mesh(geo, mat); m.position.set(x,y,z); m.castShadow = cast; m.receiveShadow = true; scene.add(m); return m; };
+const box = (x,y,z,w,h,d,mat,cast=true)=>add(new THREE.BoxGeometry(w,h,d), mat, x,y,z, cast);
+
+// chão: gramado seco do cerrado
+const grassT = tex(256,256,(c,W,H)=>{ noise(c,W,H,'#7f9a45',0.18,9000); for(let i=0;i<900;i++){ c.fillStyle=`rgba(170,140,70,${Math.random()*0.35})`; c.fillRect(Math.random()*W,Math.random()*H,3,3); } }, 1200, 1200);
+add(new THREE.PlaneGeometry(12000,12000), new THREE.MeshStandardMaterial({map:grassT, roughness:1}), 0,0,0, false).rotation.x = -Math.PI/2;
+const asphT = tex(256,256,(c,W,H)=>noise(c,W,H,'#4a4c4f',0.25,9000), 1, 1);
+function road(x,z,w,l,alongZ,lanes=0){ const t = asphT.clone(); t.needsUpdate = true; t.repeat.set(alongZ?w/8:l/8, alongZ?l/8:w/8);
+  const r = add(new THREE.PlaneGeometry(alongZ?w:l, alongZ?l:w), new THREE.MeshStandardMaterial({map:t, roughness:0.9}), x,0.04,z, false); r.rotation.x = -Math.PI/2;
+  if(lanes){ const dash = new THREE.MeshBasicMaterial({color:0xeeeeee}); for(let k=1;k<lanes;k++){ const off = -w/2 + k*w/lanes; for(let s=-l/2; s<l/2; s+=12){ const d = add(new THREE.PlaneGeometry(alongZ?0.15:4, alongZ?4:0.15), dash, alongZ?x+off:x+s, 0.06, alongZ?z+s:z+off, false); d.rotation.x=-Math.PI/2; } } } }
+const walkM = M(0xc9c2b2,0.95);
+
+// ---- Eixão (eixo rodoviário): 2 x 3 faixas, canteiro central largo ----
+road(-17,0,11,2400,true,3); road(17,0,11,2400,true,3);
+for(const x of [-11.2,11.2]) box(x,0.35,0,0.5,0.7,2400,M(0xdcdcdc,0.6),false);
+// Eixinho W (mais estreito)
+road(-110,0,14,2400,true,4);
+// vias de acesso às quadras e ao comércio
+for(const z of [-150,150]) road(-63,z,9,80,false,2);
+
+// ---- árvores (inclui ipês amarelos e rosas) ----
+const trees = []; function tree(x,z,s=1,kind){ trees.push({x,z,s,kind: kind ?? (rnd()<0.08 ? (rnd()<0.5?'ipeA':'ipeR') : 'verde')}); }
+
+// ---- prédio residencial sobre pilotis (6 andares + pilotis) ----
+const COLORS = ['#f1ede4','#e9e1cf','#dfe7ea','#efe3d3'];
+const PAST = ['#3f7fae','#6aa38a','#c9a86a','#b8b8b8'];
+function facadeTex(base, accent, L){
+  return tex(512,256,(c,W,H)=>{ noise(c,W,H,base,0.06,3000); const rows = 6, rh = H/rows;
+    for(let r=0;r<rows;r++){ c.fillStyle = accent; c.fillRect(0, r*rh+rh*0.78, W, rh*0.22);           // faixa de pastilha
+      c.fillStyle = '#25313a'; c.fillRect(0, r*rh+rh*0.18, W, rh*0.52);                                   // janela em fita
+      c.fillStyle = 'rgba(160,200,225,.55)'; for(let k=0;k<W;k+=32){ c.fillRect(k+3, r*rh+rh*0.2, 26, rh*0.48); }
+      c.fillStyle = base; for(let k=0;k<W;k+=32) c.fillRect(k, r*rh+rh*0.18, 3, rh*0.52); } }, L/24, 1);
+}
+const cobogoT = tex(128,128,(c,W,H)=>{ c.fillStyle='#ece6da'; c.fillRect(0,0,W,H); c.fillStyle='#3a3a3a'; for(let i=0;i<8;i++) for(let j=0;j<8;j++){ c.beginPath(); c.arc(i*16+8,j*16+8,5,0,Math.PI*2); c.fill(); } }, 2, 9);
+function bloco(cx,cz,L,alongX){
+  const D = 12.5, PH = 3.2, FH = 3.0, N = 6, H = PH + N*FH, base = COLORS[Math.floor(rnd()*COLORS.length)], acc = PAST[Math.floor(rnd()*PAST.length)];
+  const W = alongX?L:D, Dd = alongX?D:L;
+  // pilotis
+  const colM = M(0xf4f2ee,0.6); for(let s=-L/2+3; s<=L/2-3; s+=6.5) for(const e of [-D/2+1.2, D/2-1.2]) box(alongX?cx+s:cx+e, PH/2, alongX?cz+e:cz+s, 0.6, PH, 0.6, colM);
+  box(cx, PH/2, cz, alongX?7:D-3, PH, alongX?D-3:7, M(0xd9d2c4,0.7));   // núcleo de escada/elevador no térreo
+  // corpo do prédio
+  const ft = facadeTex(base, acc, L), side = M(base,0.8);
+  const mats = alongX ? [side,side,M(base),M(0x8a8a8a),new THREE.MeshStandardMaterial({map:ft,roughness:0.6}),new THREE.MeshStandardMaterial({map:ft,roughness:0.6})]
+                      : [new THREE.MeshStandardMaterial({map:ft,roughness:0.6}),new THREE.MeshStandardMaterial({map:ft,roughness:0.6}),M(base),M(0x8a8a8a),side,side];
+  add(new THREE.BoxGeometry(W, N*FH, Dd), mats, cx, PH + N*FH/2, cz);
+  // empena com cobogó (caixa de escada) numa das pontas
+  const cm = new THREE.MeshStandardMaterial({map:cobogoT, roughness:0.8});
+  box(alongX?cx+L/2+1.4:cx, PH+N*FH/2, alongX?cz:cz+L/2+1.4, alongX?2.8:6, N*FH, alongX?6:2.8, cm);
+  box(cx, H+1.2, cz, alongX?8:5, 2.4, alongX?5:8, M(0xd0d0d0));            // caixa d'água
+  return H;
+}
+// ---- superquadra: cinturão verde, 10 blocos, ruas internas, parquinho ----
+function superquadra(cx,cz){
+  const S = 280;
+  for(let i=0;i<120;i++){ const t = rr(-S/2,S/2), e = (i%4); const [x,z] = e===0?[cx+t,cz-S/2+rr(2,14)]:e===1?[cx+t,cz+S/2-rr(2,14)]:e===2?[cx-S/2+rr(2,14),cz+t]:[cx+S/2-rr(2,14),cz+t]; tree(x,z,rr(0.9,1.4)); }
+  road(cx, cz, 7, S-50, false, 0); road(cx, cz, 7, S-50, true, 0);
+  const spots = [[-80,-80,true],[0,-95,true],[80,-80,true],[-95,0,false],[95,0,false],[-80,80,true],[0,95,true],[80,80,true],[-35,-35,false],[35,35,false]];
+  for(const [dx,dz,ax] of spots){ bloco(cx+dx, cz+dz, rr(70,90), ax); for(let k=0;k<4;k++) tree(cx+dx+rr(-30,30), cz+dz+(ax?rr(12,22)*(rnd()<.5?-1:1):rr(-30,30)), rr(0.8,1.2)); }
+  // estacionamento e parquinho
+  for(let k=0;k<12;k++) box(cx-20+k*3.4, 0.75, cz+18, 1.8, 1.4, 4.3, M(['#c0281c','#f2f2f2','#3a3a3a','#1f3f8f','#9a9a9a'][k%5],0.35,0.4));
+  const pq = add(new THREE.PlaneGeometry(18,14), M(0xd9b98a,1), cx+30, 0.05, cz-25, false); pq.rotation.x = -Math.PI/2;
+  for(const s of [-4,4]){ box(cx+30+s, 1.2, cz-25, 0.15, 2.4, 0.15, M(0xe3000b,0.5)); } box(cx+30, 2.4, cz-25, 8.2, 0.15, 0.15, M(0xe3000b,0.5));
+  box(cx+24, 0.6, cz-21, 4, 0.12, 1, M(0x1f8fe8,0.5));
+}
+superquadra(-260,-160); superquadra(-260,190);
+
+// ---- comércio local: blocos baixos de 2 andares, lojas no térreo e marquise ----
+const SHOPS = [['PADARIA','#c98b2a'],['FARMÁCIA','#2e8b3a'],['LANCHONETE','#c0281c'],['PAPELARIA','#1f3f8f'],['SALÃO','#8f2e4a'],['MERCADINHO','#2e8b3a'],['CHAVEIRO','#555555'],['RESTAURANTE','#a0522d']];
+function comercio(cx,cz,L){
+  const D = 16;
+  box(cx, 3.5, cz, L, 7, D, [M(0xe7e0d0),M(0xe7e0d0),M(0xcfc8b8),M(0x888888),M(0xe7e0d0),M(0xe7e0d0)].length && M(0xe7e0d0,0.85));
+  const n = Math.floor(L/8);
+  for(let i=0;i<n;i++){ const [nm,col] = SHOPS[i%SHOPS.length], x = cx-L/2+4+i*8;
+    for(const s of [-1,1]){ const zf = cz + s*(D/2+0.05);
+      const st = tex(256,48,(c,W,H)=>{ c.fillStyle=col; c.fillRect(0,0,W,H); c.fillStyle='#fff'; c.font='bold 30px Trebuchet MS,sans-serif'; c.textAlign='center'; c.textBaseline='middle'; c.fillText(nm,W/2,H/2+2); });
+      const sg = add(new THREE.PlaneGeometry(7,1.3), new THREE.MeshStandardMaterial({map:st, roughness:0.6}), x, 4.1, zf+s*0.02, false); if(s<0) sg.rotation.y = Math.PI;
+      const gl = add(new THREE.PlaneGeometry(6.4,2.8), M(0x7fa8c0,0.1,0.3), x, 1.6, zf+s*0.01, false); if(s<0) gl.rotation.y = Math.PI; } }
+  for(const s of [-1,1]){ box(cx, 3.3, cz+s*(D/2+1.8), L, 0.25, 3.6, M(0xd8d2c4,0.7)); for(let x=-L/2+2; x<=L/2-2; x+=8) box(cx+x, 1.6, cz+s*(D/2+3.3), 0.3, 3.2, 0.3, M(0xd8d2c4)); }
+  box(cx, 7.6, cz, L-6, 0.6, 4, M(0xbdbdbd));
+  const cal = add(new THREE.PlaneGeometry(L+10, D+16), walkM, cx, 0.03, cz, false); cal.rotation.x = -Math.PI/2;
+}
+comercio(-260, 15, 120);
+
+// ---- igreja modernista (genérica): casca curva em concreto + campanário ----
+{ const cx = -170, cz = 42;
+  const shell = new THREE.Mesh(new THREE.CylinderGeometry(9,9,22,40,1,true,0,Math.PI), new THREE.MeshStandardMaterial({color:0xf5f3ee, roughness:0.5, side:THREE.DoubleSide}));
+  shell.rotation.z = Math.PI/2; shell.rotation.y = Math.PI/2; shell.scale.set(1,1,1.4); shell.position.set(cx,0,cz); shell.castShadow = true; scene.add(shell);
+  box(cx, 4, cz-11, 15, 8, 0.4, M(0x6aa0d0,0.3,0.2));
+  const tt = tex(256,256,(c,W,H)=>{ c.fillStyle='#e8e2d4'; c.fillRect(0,0,W,H); c.fillStyle='#2f6fb0'; for(let i=0;i<4;i++) for(let j=0;j<4;j++){ c.fillRect(i*64+6,j*64+6,52,52); c.fillStyle = (i+j)%2 ? '#2f6fb0' : '#f4f4f4'; c.fillRect(i*64+18,j*64+18,28,28); c.fillStyle='#2f6fb0'; } });
+  box(cx, 4, cz+11.2, 15, 8, 0.4, new THREE.MeshStandardMaterial({map:tt, roughness:0.7}));
+  box(cx+14, 9, cz, 1.2, 18, 1.2, M(0xf5f3ee,0.5)); box(cx+14, 18.6, cz, 0.25, 2, 0.25, M(0x333333)); box(cx+14, 18.9, cz, 1.4, 0.25, 0.25, M(0x333333));
+  const adro = add(new THREE.PlaneGeometry(40,40), walkM, cx, 0.03, cz, false); adro.rotation.x = -Math.PI/2;
+}
+
+// árvores do canteiro e das calçadas
+for(let z=-1100; z<1100; z+=22){ tree(rr(-4,4), z, rr(0.8,1.1)); tree(-60+rr(-10,10), z+rr(-6,6), rr(0.9,1.3)); tree(-140+rr(-8,8), z+rr(-6,6), rr(0.9,1.3)); }
+for(let i=0;i<220;i++) tree(rr(40,700), rr(-900,900), rr(1,1.5));   // mais verde do outro lado do Eixão
+// copas: verde, ipê amarelo e ipê rosa
+{ const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.25,0.35,1,6), M(0x5a4030,0.9), trees.length);
+  const groups = {verde:[], ipeA:[], ipeR:[]}; trees.forEach(t=>groups[t.kind].push(t));
+  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
+  trees.forEach((t,i)=>{ m4.compose(new THREE.Vector3(t.x, 2.5*t.s, t.z), q, new THREE.Vector3(t.s, 5*t.s, t.s)); trunk.setMatrixAt(i, m4); });
+  trunk.castShadow = true; scene.add(trunk);
+  for(const [k,col] of [['verde',0x3f7a32],['ipeA',0xf2c21b],['ipeR',0xe36aa8]]){ const arr = groups[k]; if(!arr.length) continue;
+    const cr = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1,1), M(col,0.9), arr.length*2), c2 = new THREE.Color();
+    arr.forEach((t,i)=>{ for(let j=0;j<2;j++){ e.set(rnd(),rnd(),rnd()); q.setFromEuler(e); const r = (j?2.4:3.2)*t.s; m4.compose(new THREE.Vector3(t.x+(j?1.2:0)*t.s, 5.6*t.s+(j?0.8:0), t.z+(j?-0.8:0)*t.s), q, new THREE.Vector3(r*1.15, r*0.8, r)); cr.setMatrixAt(i*2+j, m4); cr.setColorAt(i*2+j, c2.setHex(col).offsetHSL(0,0,(rnd()-0.5)*0.1)); } });
+    cr.castShadow = true; cr.receiveShadow = true; scene.add(cr); } }
+// alguns carros no Eixão
+for(let i=0;i<26;i++){ const side = i%2 ? 1 : -1, lane = Math.floor(rnd()*3), x = side*(12.8 + lane*3.6), z = rr(-700,700);
+  const col = ['#c0281c','#f2f2f2','#2a2a2a','#9a9a9a','#1f3f8f','#d9d9d9'][i%6];
+  box(x, 0.75, z, 1.8, 0.8, 4.4, M(col,0.3,0.5)); box(x, 1.45, z-0.3, 1.6, 0.65, 2.3, M(0x1d2630,0.1,0.6)); }
+
+// ---- o ladrão (para comparar a escala: 1,8 m) ----
+const figs = [];
+new THREE.GLTFLoader().setMeshoptDecoder(MeshoptDecoder).load('../models/hooded_adventurer.glb', g=>{
+  for(const [x,z,ry] of window.FIGS || []){ const m = THREE.SkeletonUtils.clone(g.scene); m.updateMatrixWorld(true); let lo=1e9, hi=-1e9; const v = new THREE.Vector3(); m.traverse(o=>{ if(o.isBone){ o.getWorldPosition(v); lo=Math.min(lo,v.y); hi=Math.max(hi,v.y); } }); const k = 1.8/((hi-lo)*1.07); m.scale.setScalar(k); m.position.set(x, -lo*k, z); m.rotation.y = ry;
+    m.traverse(o=>{ if(o.isMesh){ o.castShadow = true; o.material = o.material.clone(); if(o.name==='Sword'||o.name==='Backpack') o.visible=false; } }); scene.add(m);
+    const mix = new THREE.AnimationMixer(m), cl = g.animations.find(a=>/Idle$/.test(a.name)); if(cl){ mix.clipAction(cl).play(); mix.update(0.4); } figs.push(m); }
+  window.ready = true; });
+window.FIGS = [[-243,-63,2.4],[5,112,0.4],[-229,31,-0.4],[-150,36,-1.2]];
+window.view = (px,py,pz, tx,ty,tz, label, span=300, fov=55)=>{ camera.fov = fov; camera.updateProjectionMatrix(); camera.position.set(px,py,pz); camera.lookAt(tx,ty,tz); setSun(tx,tz,span); document.getElementById('lbl').textContent = label; renderer.render(scene, camera); };
+view(-60,260,380, -200,0,0, 'Protótipo Brasília');
+</script></body></html>
