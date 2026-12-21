@@ -265,6 +265,21 @@ function refreshEnv(){}
 // VIS tem também as vias só de cenário.
 const ROADS = [], VIS = [];
 const EXR = 16.5, EXW = 11, EIX = 62, EIW = 14;
+// tesourinhas: a via entre as quadras desce numa trincheira e passa por baixo do Eixão e dos Eixinhos (viadutos).
+// De cada lado, duas rampas (uma ao norte, outra ao sul) sobem da trincheira e fazem a curva até o Eixinho.
+const TD = 6, TW = 8.5, TX0 = 78, TX1 = 128, RAMPZ = 58, RAMPW = 4.5;
+const RAMPS = []; for(const s of [-1,1]) RAMPS.push({x:s*32, t:1, s}, {x:s*44, t:-1, s});
+const DECKS = [[-23.5,23.5],[53.5,70.5],[-70.5,-53.5]];          // viadutos (faixa em x) sobre a trincheira
+const viaDepth = x => { const a = Math.abs(x); return a <= TX0 ? TD : a >= TX1 ? 0 : TD*(TX1-a)/(TX1-TX0); };
+const rampDepth = zz => Math.max(0, Math.min(TD, TD*(RAMPZ-zz)/(RAMPZ-TW)));
+function terrainH(x,z){ let h = 0; if(Math.abs(z) < TW) h = -viaDepth(x);
+  for(const R of RAMPS){ if(Math.abs(x-R.x) < RAMPW){ const zz = R.t*z; if(zz >= 0 && zz < RAMPZ) h = Math.min(h, -rampDepth(zz)); } } return h; }
+const onDeck = (x,z)=> Math.abs(z) < TW+0.4 && DECKS.some(([a,b])=>x > a && x < b);
+// altura do chão em (x,z) para quem está em y (em cima do viaduto ou embaixo dele, na trincheira)
+function surfY(x,z,y=0){ const h = terrainH(x,z); if(h < -0.01 && onDeck(x,z) && y > h+2.5) return 0; return h; }
+const HOLES = [[-TX1,-TW,TX1,TW]]; RAMPS.forEach(R=>HOLES.push([R.x-RAMPW, Math.min(R.t*TW, R.t*RAMPZ), R.x+RAMPW, Math.max(R.t*TW, R.t*RAMPZ)]));
+const inCut = (x,z,pad=0)=>HOLES.some(h=>x > h[0]-pad && x < h[2]+pad && z > h[1]-pad && z < h[3]+pad);
+const sepGrade = (R,Q)=>{ const one = (A,B)=>A.cut && A.axis==='x' && A.r===0 && (B.kind==='eixao' || B.kind==='eixinho'); return one(R,Q) || one(Q,R); };
 function road(axis, r, a, b, w, lanes, oneway, kind, sp){ const R = {axis, r, a, b, w, lanes, oneway, kind, sp, graph:true}; ROADS.push(R); VIS.push(R); return R; }
 function vis(axis, r, a, b, w, kind){ VIS.push({axis, r, a, b, w, kind, lanes:1, oneway:0, graph:false}); }
 road('z', -EXR, -290, 290, EXW, 3,  1, 'eixao', 20);        // Eixão, pista oeste (sentido +z)
@@ -273,7 +288,11 @@ road('x', -290, -EXR, EXR, 8, 1, -1, 'retorno', 8);         // retornos nas pont
 road('x',  290, -EXR, EXR, 8, 1,  1, 'retorno', 8);
 road('z', -EIX, -298, 298, EIW, 2, 0, 'eixinho', 13);       // Eixinho W
 road('z',  EIX, -298, 298, EIW, 2, 0, 'eixinho', 13);       // Eixinho L
-road('x', 0, -300, 300, 9, 1, 0, 'via', 10);                // via entre as quadras, com o comércio local
+road('x', 0, -300, 300, 9, 1, 0, 'via', 10).cut = true;     // via entre as quadras, com o comércio local (passa por baixo do Eixo)
+for(const R of RAMPS){                                         // rampas das tesourinhas e a ligação com o Eixinho
+  road('z', R.x, Math.min(0, R.t*62), Math.max(0, R.t*62), 7, 1, 0, 'quadra', 8).cut = true;
+  road('x', R.t*62, Math.min(R.x, R.s*EIX), Math.max(R.x, R.s*EIX), 7, 1, 0, 'quadra', 8);
+}
 for(const sx of [-1,1]) for(const sz of [-1,1]){
   road('x', sz*SQZ, Math.min(sx*EIX, sx*(SQX+90)), Math.max(sx*EIX, sx*(SQX+90)), 7, 1, 0, 'quadra', 8);   // entrada da superquadra
   road('z', sx*SQX, Math.min(0, sz*SQZ), Math.max(0, sz*SQZ), 7, 1, 0, 'quadra', 8);                       // ligação com o comércio
@@ -300,7 +319,7 @@ const NODES = [], EDGES = [];
   const nodeAt = (x,z)=>{ for(const n of NODES) if(Math.abs(n.x-x)<0.5 && Math.abs(n.z-z)<0.5) return n; const n = {x, z, out:[], id:NODES.length}; NODES.push(n); return n; };
   for(const R of ROADS){
     const ts = [R.a, R.b];
-    for(const Q of ROADS){ if(Q.axis===R.axis) continue; if(Q.r >= R.a-0.01 && Q.r <= R.b+0.01 && R.r >= Q.a-0.01 && R.r <= Q.b+0.01) ts.push(Q.r); }
+    for(const Q of ROADS){ if(Q.axis===R.axis || sepGrade(R,Q)) continue; if(Q.r >= R.a-0.01 && Q.r <= R.b+0.01 && R.r >= Q.a-0.01 && R.r <= Q.b+0.01) ts.push(Q.r); }
     ts.sort((p,q)=>p-q); const u = ts.filter((v,i)=>i===0 || v-ts[i-1] > 0.5);
     const P = t => R.axis==='x' ? [t, R.r] : [R.r, t];
     for(let i=0;i<u.length-1;i++){ const a = u[i], b = u[i+1];
@@ -410,10 +429,28 @@ const signUV = i => { const n = GENERIC.length; return [0, 1-(i+1)/n+0.002, 1, 1
 mkey('brinqA', stdM({color:0xd8382b, roughness:0.5}), 1, 1); mkey('brinqB', stdM({color:0x1f7fd0, roughness:0.5}), 1, 1);
 
 // chão: gramado do cerrado
-const ground = new THREE.Mesh(new THREE.PlaneGeometry(OUTER*2.4, OUTER*2.4), stdM({map:cerradoTex, roughness:1}));
+// (com os buracos da trincheira e das rampas das tesourinhas)
+const ground = (()=>{ const E = OUTER*1.2, xs = new Set([-E,E]), zs = new Set([-E,E]);
+  HOLES.forEach(h=>{ xs.add(h[0]); xs.add(h[2]); zs.add(h[1]); zs.add(h[3]); });
+  const X = [...xs].sort((a,b)=>a-b), Z = [...zs].sort((a,b)=>a-b), pos = [], uv = [];
+  for(let i=0;i<X.length-1;i++) for(let j=0;j<Z.length-1;j++){ const x0 = X[i], x1 = X[i+1], z0 = Z[j], z1 = Z[j+1];
+    if(inCut((x0+x1)/2, (z0+z1)/2)) continue;
+    for(const [x,z] of [[x0,z0],[x0,z1],[x1,z0],[x1,z0],[x0,z1],[x1,z1]]){ pos.push(x,0,z); uv.push((x+E)/(2*E), (z+E)/(2*E)); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos,3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv,2));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((v,i)=>i%3===1?1:0),3));
+  return new THREE.Mesh(g, stdM({map:cerradoTex, roughness:1})); })();
 cerradoTex.repeat.set(OUTER*2.4/14, OUTER*2.4/14);
-ground.rotation.x = -Math.PI/2; ground.receiveShadow = true; scene.add(ground);
+ground.receiveShadow = true; scene.add(ground);
 
+// faixa que acompanha o desnível da trincheira (vias e calçadas das tesourinhas)
+function slopedStrip(axis, r, a, b, w, mat, dy, along=12){
+  const pos = [], uv = [], idx = [], n = Math.max(1, Math.ceil((b-a)/2));
+  for(let i=0;i<=n;i++){ const t = a+(b-a)*i/n, y = terrainH(axis==='x' ? t : r, axis==='x' ? r : t) + dy;
+    for(const k of [0,1]){ const o = r+(k-0.5)*w; pos.push(axis==='x' ? t : o, y, axis==='x' ? o : t); uv.push(k, (t-a)/along); } }
+  for(let i=0;i<n;i++){ const k = i*2; if(axis==='x') idx.push(k,k+1,k+2, k+1,k+3,k+2); else idx.push(k,k+2,k+1, k+1,k+2,k+3); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos,3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv,2)); g.setIndex(idx); g.computeVertexNormals();
+  const m = new THREE.Mesh(g, mat); m.receiveShadow = true; return m;
+}
 // asfalto das vias, com a pintura de cada tipo (textura: largura inteira x 12 m)
 const roadTex = {};
 function roadMat(kind, w){
@@ -430,6 +467,7 @@ function roadMat(kind, w){
 {
   const nodesAll = [];
   VIS.forEach((R,i)=>{
+    if(R.cut){ scene.add(slopedStrip(R.axis, R.r, R.a, R.b, R.w, roadMat(R.kind, R.w), R.axis==='x' ? 0.035 : 0.04)); return; }
     const L = R.b-R.a, g = new THREE.PlaneGeometry(R.w, L), uv = g.attributes.uv; for(let k=0;k<uv.count;k++) uv.setY(k, uv.getY(k)*L/12);
     const m = new THREE.Mesh(g, roadMat(R.kind, R.w)); m.receiveShadow = true;
     m.rotation.x = -Math.PI/2; if(R.axis==='x') m.rotation.z = Math.PI/2;
@@ -437,9 +475,53 @@ function roadMat(kind, w){
   });
   // cruzamentos: asfalto liso por cima da pintura
   for(const R of VIS) for(const Q of VIS){ if(R.axis!=='z' || Q.axis!=='x') continue;
-    if(R.r >= Q.a-0.01 && R.r <= Q.b+0.01 && Q.r >= R.a-0.01 && Q.r <= R.b+0.01) mflat(R.r, 0.045, Q.r, R.w, Q.w, 'asf'); }
+    if(sepGrade(R,Q)) continue;
+    if(R.r >= Q.a-0.01 && R.r <= Q.b+0.01 && Q.r >= R.a-0.01 && Q.r <= R.b+0.01) mflat(R.r, 0.045 + (R.cut ? terrainH(R.r, Q.r) + 0.01 : 0), Q.r, R.w, Q.w, 'asf'); }
   // meio-fio do canteiro central do Eixão (aberto nos cruzamentos e retornos)
-  for(const s of [-1,1]) for(const [a,b] of [[-OUTER,-372],[-368,-294],[-286,-6],[6,286],[294,368],[372,OUTER]]) mbox(s*(EXR-EXW/2-0.15), 0.1, (a+b)/2, 0.3, 0.2, b-a, 'meiofio');
+  for(const s of [-1,1]) for(const [a,b] of [[-OUTER,-372],[-368,-294],[-286,286],[294,368],[372,OUTER]]) mbox(s*(EXR-EXW/2-0.15), 0.1, (a+b)/2, 0.3, 0.2, b-a, 'meiofio');
+}
+
+// ---------- tesourinhas: trincheira, muros de arrimo, guarda-corpos e viadutos ----------
+{
+  mkey('conc', stdM({color:0xc9c4b8, roughness:0.92}), 3, 3);
+  const C = MERGE.conc, pisoM = MERGE.piso.mat, concM = C.mat;
+  // calçadas no fundo da trincheira e acostamento das rampas
+  for(const s of [-1,1]) scene.add(slopedStrip('x', s*(4.5+(TW-4.5)/2), -TX1, TX1, TW-4.5, pisoM, 0.02, 3));
+  RAMPS.forEach(R=>scene.add(slopedStrip('z', R.x, Math.min(R.t*TW, R.t*RAMPZ), Math.max(R.t*TW, R.t*RAMPZ), RAMPW*2, concM, 0.015, 3)));
+  const inDeck = x => DECKS.some(([a,b])=>x > a-0.2 && x < b+0.2);
+  // parede de arrimo vertical (do fundo até o chão), dos dois lados
+  const wall = (x0,z0,x1,z1,d0,d1)=>{ if(d0 < 0.02 && d1 < 0.02) return; const nx = z1-z0, nz = -(x1-x0), L = Math.hypot(nx,nz);
+    const P = [[x0,-d0,z0],[x1,-d1,z1],[x1,0,z1],[x0,-d0,z0],[x1,0,z1],[x0,0,z0]];
+    for(const sg of [1,-1]){ const pts = sg>0 ? P : [P[0],P[2],P[1],P[3],P[5],P[4]];
+      for(const [x,y,z] of pts){ C.p.push(x,y,z); C.n.push(sg*nx/L,0,sg*nz/L); C.u.push((x+z)/3, y/3); } } };
+  const runs = [];   // trechos de muro em linha reta: {axis, r, a, b, rail}
+  const line = (axis, r, a, b, depth, gaps, out)=>{ let cur = null;
+    for(let t=a; t<b-0.01; t+=1){ const t1 = Math.min(b, t+1), mid = (t+t1)/2;
+      if(gaps.some(([g0,g1])=>mid > g0 && mid < g1)){ cur = null; continue; }
+      const rail = axis==='x' ? !inDeck(mid) : true;
+      if(axis==='x') wall(t, r, t1, r, depth(t), depth(t1)); else wall(r, t, r, t1, depth(t), depth(t1));
+      if(cur && cur.rail===rail) cur.b = t1; else runs.push(cur = {axis, r:r+out*0.2, a:t, b:t1, rail}); } };
+  for(const zs of [1,-1]){ const gaps = RAMPS.filter(R=>R.t===zs).map(R=>[R.x-RAMPW, R.x+RAMPW]); line('x', zs*TW, -TX1, TX1, viaDepth, gaps, zs); }
+  RAMPS.forEach(R=>{ const a = Math.min(R.t*TW, R.t*RAMPZ), b = Math.max(R.t*TW, R.t*RAMPZ);
+    for(const sx of [-1,1]) line('z', R.x+sx*RAMPW, a, b, z=>rampDepth(R.t*z), [], sx); });
+  // guarda-corpo de concreto em cima do muro (não deixa cair na trincheira); embaixo dos viadutos o muro continua
+  for(const R of runs){ const L = R.b-R.a, m = (R.a+R.b)/2;
+    if(R.rail){ if(R.axis==='x') mbox(m, 0.5, R.r+Math.sign(R.r)*0.0, L, 1.0, 0.3, 'conc'); else mbox(R.r, 0.5, m, 0.3, 1.0, L, 'conc'); }
+    if(R.axis==='x') blocks.push({minx:R.a, maxx:R.b, minz:R.r-0.2, maxz:R.r+0.2, top:R.rail?1.0:0, cut:true});
+    else blocks.push({minx:R.r-0.2, maxx:R.r+0.2, minz:R.a, maxz:R.b, top:1.0, cut:true}); }
+  // viadutos: laje, piso por cima (canteiro do Eixão) e guarda-corpos nas bordas
+  for(const [a,b] of DECKS){ const cx = (a+b)/2, w = b-a, d = TW*2+0.8;
+    mbox(cx, -0.65, 0, w, 1.3, d, 'conc'); mflat(cx, 0.012, 0, w, d, 'piso');
+    for(const e of [a+0.15, b-0.15]){ mbox(e, 0.55, 0, 0.3, 1.1, d, 'conc'); blocks.push({minx:e-0.2, maxx:e+0.2, minz:-TW-0.4, maxz:TW+0.4, top:1.1, bottom:0}); } }
+  // curva da tesourinha: concordância arredondada entre a rampa e a ligação com o Eixinho
+  for(const R of RAMPS){ const B = MERGE.asf, r = 11, hw = 3.5, cx = R.x + R.s*(hw), cz = R.t*(62 - hw), dx = R.s, dz = -R.t;
+    const ox = cx + dx*r, oz = cz + dz*r, N = 10;               // centro do arco
+    for(let i=0;i<N;i++){ const a0 = i/N*Math.PI/2, a1 = (i+1)/N*Math.PI/2;
+      const p0 = [ox - dx*r*Math.cos(a0), oz - dz*r*Math.sin(a0)], p1 = [ox - dx*r*Math.cos(a1), oz - dz*r*Math.sin(a1)];
+      const tri = [[cx,cz], p0, p1]; const up = ((p0[0]-cx)*(p1[1]-cz) - (p0[1]-cz)*(p1[0]-cx)) < 0;
+      for(const [x,z] of (up ? tri : [tri[0], tri[2], tri[1]])){ B.p.push(x, 0.032, z); B.n.push(0,1,0); B.u.push(x/B.su, -z/B.sv); } } }
+  // vigas dos viadutos (faixa escura na lateral) e placa da passagem
+  for(const [a,b] of DECKS) for(const zs of [-1,1]) mbox((a+b)/2, -0.25, zs*(TW+0.42), b-a, 0.5, 0.12, 'meiofio');
 }
 
 // ---------- prédio residencial sobre pilotis: 6 andares, janelas em fita, cobogó na caixa de escada ----------
@@ -674,7 +756,7 @@ function plazaBlock(cx,cz){
   const resPick = [[0,8],[0,10],[1,9],[2,11],[3,8],[3,11]];
   resPick.forEach(([q,i],k)=>{ const b = playQ[q][i]; residenceFront(b, -Math.sign(b.cz - playQ[q].cz), SHOPS[20+k]); });
   // calçadas da via entre as quadras e das ligações
-  for(const sx of [-1,1]){ for(const s of [-1,1]){ walk('x', s*7.2, sx>0 ? 72 : -300, sx>0 ? 300 : -72); } }
+  for(const s of [-1,1]) walk('x', s*7, -300, 300);     // passa pela trincheira, por baixo do Eixo (como as passagens de pedestres)
   for(const sx of [-1,1]) for(const sz of [-1,1]) for(const s of [-1,1]) walk('z', sx*SQX+s*5.2, sz>0 ? 12 : -SQZ+6, sz>0 ? SQZ-6 : -12);
   // árvores: canteiro do Eixão, faixas verdes entre o Eixão e os Eixinhos, entrequadras
   for(let z=-OUTER+10; z<OUTER; z+=14){ const solid = Math.abs(z) < HALF; pendingTrees.push([rr(-3,3), z+rr(-3,3), rr(0.9,1.2), solid]);
@@ -684,7 +766,7 @@ function plazaBlock(cx,cz){
 }
 // trees (instanced)
 function addTree(x,z,s,solid=true,kind){
-  if(onRoad(x,z,1.2) || onWalk(x,z) || inFoot(x,z,1.2)) return;
+  if(onRoad(x,z,1.2) || onWalk(x,z) || inFoot(x,z,1.2) || inCut(x,z,2.5)) return;
   if(solid){ if(Math.abs(x) > HALF-1 || Math.abs(z) > HALF-1 || insideAny(x,z,1.5*s)) return; blocks.push({minx:x-0.45*s,maxx:x+0.45*s,minz:z-0.45*s,maxz:z+0.45*s,top:5.2*s,tree:true}); }
   treeList.push([x,z,s, kind || (rnd()<0.07 ? 'ipeA' : rnd()<0.06 ? 'ipeR' : 'verde')]);
 }
@@ -699,7 +781,7 @@ flushMerge();
 // postes de luz ao longo das vias
 {
   const spots = [], m = new THREE.Matrix4();
-  const lamp = (x,z,sd,ax)=>{ if(Math.abs(x) > OUTER-20 || Math.abs(z) > OUTER-20 || onRoad(x,z,0.3) || inFoot(x,z)) return; spots.push([x,z,sd,ax]); };
+  const lamp = (x,z,sd,ax)=>{ if(Math.abs(x) > OUTER-20 || Math.abs(z) > OUTER-20 || onRoad(x,z,0.3) || inFoot(x,z) || inCut(x,z,1)) return; spots.push([x,z,sd,ax]); };
   for(const R of VIS){
     const step = R.kind==='quadra' ? 32 : 34;
     for(let t=R.a+12; t<R.b-6; t+=step){
@@ -1414,7 +1496,7 @@ function updateWalkers(dt,t,px,pz){
     const spNow = w.flee>0 ? 5.5 : w.sp; if(w.flee>0) w.flee -= dt;
     const W = w.W; w.t += w.dir*spNow*dt; if(w.t > W.b){ w.dir = -1; w.t = W.b; } else if(w.t < W.a){ w.dir = 1; w.t = W.a; }
     const x = W.axis==='x' ? w.t : W.r, z = W.axis==='x' ? W.r : w.t;
-    w.f.position.set(x,0,z); w.f.rotation.y = W.axis==='x' ? (w.dir>0?Math.PI/2:-Math.PI/2) : (w.dir>0?0:Math.PI);
+    w.f.position.set(x,terrainH(x,z),z); w.f.rotation.y = W.axis==='x' ? (w.dir>0?Math.PI/2:-Math.PI/2) : (w.dir>0?0:Math.PI);
     const near = Math.abs(x-px)<70 && Math.abs(z-pz)<70; w.f.visible = near;
     if(near){ w.f.userData.speedNow = spNow; w.f.userData.arms.forEach(a=>{ a.rotation.x=0; a.rotation.z=0; }); w.f.userData.onGround = true; animateFig(w.f,dt,t); }
   }
@@ -1452,6 +1534,7 @@ function aiPose(c, dt, lane){
   const e = c.e, want = laneOff(e, c.dir, lane ?? c.lane);
   c.lat = dt ? c.lat + (want-c.lat)*Math.min(1, dt*2.2) : want;
   if(e.axis==='x'){ c.x = c.t; c.z = e.r + c.lat; } else { c.z = c.t; c.x = e.r + c.lat; }
+  c.y = e.road.cut ? terrainH(c.x, c.z) : 0;
   const ta = e.axis==='x' ? (c.dir>0?0:Math.PI) : (c.dir>0?-Math.PI/2:Math.PI/2);
   if(!dt) c.ang = ta; else { let d = ta - c.ang; d = Math.atan2(Math.sin(d), Math.cos(d)); c.ang += d*Math.min(1, dt*4); }
 }
@@ -1500,11 +1583,16 @@ const LOC = {
   mWheel:[tr(1.0,0.6,0), tr(-1.0,0.6,0)], mHead:tr(1.05,1.55,0), mTail:tr(-0.95,1.3,0),
   rBody:tr(-0.3,2.15,0), rHelm:tr(-0.15,2.95,0), rLegs:tr(0.05,1.6,0)
 };
+// inclinação do veículo nas rampas da tesourinha
+const _ce = new THREE.Euler();
+function carQ(c){ const y = c.y||0; let pitch = 0;
+  if(y < -0.01 || inCut(c.x, c.z, 3)){ const fx = Math.cos(c.ang)*2, fz = -Math.sin(c.ang)*2; pitch = Math.atan2(surfY(c.x+fx, c.z+fz, y) - surfY(c.x-fx, c.z-fz, y), 4); }
+  _cq.setFromEuler(_ce.set(0, c.ang, pitch, 'YZX')); }
 const put = (mesh, i, local)=>mesh.setMatrixAt(i, _lm.multiplyMatrices(_cm, local));
 function renderTraffic(){
-  cars.forEach((c,i)=>{ _cq.setFromAxisAngle(_cy, c.ang); _cm.compose(_cv.set(c.x, c.mode==='hidden' ? -50 : 0, c.z), _cq, _c1);
+  cars.forEach((c,i)=>{ carQ(c); _cm.compose(_cv.set(c.x, c.mode==='hidden' ? -50 : c.y||0, c.z), _cq, _c1);
     put(T.cBody,i,LOC.cBody); put(T.cCab,i,LOC.cCab); LOC.cWheel.forEach((w,k)=>put(T.cWheel,i*4+k,w)); LOC.cHead.forEach((w,k)=>put(T.cHead,i*2+k,w)); LOC.cTail.forEach((w,k)=>put(T.cTail,i*2+k,w)); });
-  motos.forEach((c,i)=>{ _cq.setFromAxisAngle(_cy, c.ang); _cm.compose(_cv.set(c.x,0,c.z), _cq, _c1);
+  motos.forEach((c,i)=>{ carQ(c); _cm.compose(_cv.set(c.x,c.y||0,c.z), _cq, _c1);
     put(T.mBody,i,LOC.mBody); put(T.mTank,i,LOC.mTank); LOC.mBlack.forEach((w,k)=>put(T.mBlack,i*3+k,w)); LOC.mWheel.forEach((w,k)=>put(T.mWheel,i*2+k,w)); put(T.mHead,i,LOC.mHead); put(T.mTail,i,LOC.mTail);
     if(c.rider){ put(T.rBody,i,LOC.rBody); put(T.rHelm,i,LOC.rHelm); put(T.rLegs,i,LOC.rLegs); } else { T.rBody.setMatrixAt(i,ZERO); T.rHelm.setMatrixAt(i,ZERO); T.rLegs.setMatrixAt(i,ZERO); } });
   Object.values(T).forEach(m=>m.instanceMatrix.needsUpdate = true);
@@ -1562,7 +1650,7 @@ function exitVehicle(){
   const c = drive, p = heroes[current], u = p.userData; drive = null;
   c.mode = 'parked'; c.v = 0;
   p.visible = true; const rx = Math.sin(c.ang), rz = Math.cos(c.ang);
-  p.position.set(c.x - rx*(c.type==='car'?2.9:1.8), 0, c.z - rz*(c.type==='car'?2.9:1.8)); collide(p.position);
+  p.position.set(c.x - rx*(c.type==='car'?2.9:1.8), c.y||0, c.z - rz*(c.type==='car'?2.9:1.8)); collide(p.position); p.position.y = surfY(p.position.x, p.position.z, c.y||0);
   u.vy = 0; u.onGround = true; u.legs.forEach(l=>l.rotation.x=0); setTimeout(refreshButtons,0);
 }
 function toggleDrive(){ if(!playing) return; if(drive) exitVehicle(); else { const v = nearestVehicle(heroes[current]); if(v) enterVehicle(v); } }
@@ -1576,12 +1664,12 @@ function driveUpdate(p, u, dt, rx, rz){
   else c.v -= Math.sign(c.v)*Math.min(Math.abs(c.v), 7*dt);
   c.v = Math.max(-9, Math.min(vmax, c.v));
   c.ang -= rx * (moto?2.5:2.0) * dt * Math.max(-1, Math.min(1, c.v/7));
-  const P = new THREE.Vector3(c.x + Math.cos(c.ang)*c.v*dt, 0, c.z - Math.sin(c.ang)*c.v*dt), want = P.clone();
+  const P = new THREE.Vector3(c.x + Math.cos(c.ang)*c.v*dt, c.y||0, c.z - Math.sin(c.ang)*c.v*dt), want = P.clone();
   collide(P, moto ? 1.0 : 1.8);
   if(P.distanceTo(want) > 0.02){ if(Math.abs(c.v) > 14) hurt('Bateu '+(moto?'a moto':'o carro')+'!'); c.v *= 0.6; }
   for(const o of traffic){ if(o===c || o.mode==='hidden') continue; const dx = P.x-o.x, dz = P.z-o.z, d = Math.hypot(dx,dz), lim = (o.type==='car'?2.2:1.2) + (moto?1.2:2.2); if(d < lim && d > 0.01){ if(o.mode==='escape' && Math.abs(c.v) > 7) stopGetaway('crash'); else if(Math.abs(c.v) > 14) hurt('Bateu '+(moto?'a moto':'o carro')+'!'); P.x += dx/d*(lim-d); P.z += dz/d*(lim-d); c.v *= 0.4; } }
-  c.x = P.x; c.z = P.z;
-  p.position.set(c.x, moto ? 0.15 : 0, c.z); p.rotation.y = c.ang + Math.PI/2;
+  c.x = P.x; c.z = P.z; c.y = surfY(c.x, c.z, c.y||0);
+  p.position.set(c.x, c.y + (moto ? 0.15 : 0), c.z); p.rotation.y = c.ang + Math.PI/2;
   u.vy = 0; u.onGround = true; u.speedNow = 0; u.flying = false; u.gliding = false;
   // camera swings behind the vehicle
   const want2 = Math.atan2(-Math.cos(c.ang), Math.sin(c.ang)); let d = want2 - camYaw; d = Math.atan2(Math.sin(d), Math.cos(d)); camYaw += d*Math.min(1, dt*2.5);
@@ -1630,7 +1718,7 @@ let activeBlocks = blocks;
 const WORLD_BOUNDS = {minx:-HALF+1,maxx:HALF-1,minz:-HALF+1,maxz:HALF-1};
 let bounds = WORLD_BOUNDS;
 function groundAt(x,z,y){
-  let g = 0;
+  let g = inside ? 0 : surfY(x,z,y);
   for(const b of activeBlocks){
     if(x>b.minx-R*0.5 && x<b.maxx+R*0.5 && z>b.minz-R*0.5 && z<b.maxz+R*0.5 && y >= b.top-0.4 && b.top>g) g = b.top;
   }
@@ -1638,7 +1726,7 @@ function groundAt(x,z,y){
 }
 function collide(p, R=0.9){
   for(const b of activeBlocks){
-    if(p.y >= b.top-0.4) continue;
+    if(p.y >= b.top-0.4 || (b.bottom !== undefined && p.y + 1.7 < b.bottom)) continue;
     const cx = Math.max(b.minx, Math.min(p.x, b.maxx)), cz = Math.max(b.minz, Math.min(p.z, b.maxz));
     const dx = p.x-cx, dz = p.z-cz, d2 = dx*dx+dz*dz;
     if(d2 < R*R){
@@ -1898,8 +1986,8 @@ function updatePolice(dt, p){
       // perto: vai direto no ladrão (pode cortar pelo gramado)
       const want = Math.atan2(-dz, dx); let da = want - c.ang; da = Math.atan2(Math.sin(da), Math.cos(da)); c.ang += Math.max(-3*dt, Math.min(3*dt, da));
       c.v = Math.min(drive ? 26 : 12, c.v + 14*dt) * (d < 4 ? 0.5 : 1);
-      const P = new THREE.Vector3(c.x + Math.cos(c.ang)*c.v*dt, 0, c.z - Math.sin(c.ang)*c.v*dt), w = P.clone(); collide(P, 1.8);
-      c.stuck = P.distanceTo(w) > 0.05 ? c.stuck + dt : 0; c.x = P.x; c.z = P.z;
+      const P = new THREE.Vector3(c.x + Math.cos(c.ang)*c.v*dt, c.y||0, c.z - Math.sin(c.ang)*c.v*dt), w = P.clone(); collide(P, 1.8);
+      c.stuck = P.distanceTo(w) > 0.05 ? c.stuck + dt : 0; c.x = P.x; c.z = P.z; c.y = surfY(c.x, c.z, c.y||0);
       if(c.stuck > 1.2){ c.stuck = 0; c.cool = 4; c.direct = false; const n = nearestNode(c.x, c.z); c.x = n.x; c.z = n.z; c.e = n.out[0].e; c.dir = 0; policeTurn(c, n, p.position); }
     } else {
       // longe: segue as vias, decidindo em cada cruzamento
@@ -1907,7 +1995,7 @@ function updatePolice(dt, p){
       if((c.dir>0 ? c.e.b - c.t : c.t - c.e.a) <= 0) policeTurn(c, c.dir>0 ? c.e.n1 : c.e.n0, p.position);
       aiPose(c, dt, c.e.road.oneway ? (c.e.road.lanes-1)/2 : 0);
     }
-    c.g.position.set(c.x, 0, c.z); c.g.rotation.y = c.ang;
+    c.g.position.set(c.x, c.y||0, c.z); c.g.rotation.y = c.ang;
     const [rl,bl] = c.g.userData.lights; rl.material.color.setHex(blink?0xff2020:0x440000); bl.material.color.setHex(blink?0x001144:0x2050ff);
     // pegou o ladrão? a pé: encostou; de carro: carro parado
     if(d < (drive ? 4.0 : 3.5) && (!drive || Math.abs(drive.v) < 4)){ arrestThief(); return; }
@@ -2577,7 +2665,7 @@ function netTick(dt){
   if(on && playing){ NET.sendT -= dt; if(NET.sendT <= 0){ NET.sendT = 0.08;
     const p = heroes[current], u = p.userData;
     const msg = {p:[+p.position.x.toFixed(2), +p.position.y.toFixed(2), +p.position.z.toFixed(2)], r:+p.rotation.y.toFixed(3), s:+(u.speedNow||0).toFixed(2), g:u.onGround?1:0, a:u.aim?1:0, in: inside ? inside.name : ''};
-    if(drive) msg.v = {t:drive.type, x:+drive.x.toFixed(2), z:+drive.z.toFixed(2), a:+drive.ang.toFixed(3)};
+    if(drive) msg.v = {t:drive.type, x:+drive.x.toFixed(2), y:+(drive.y||0).toFixed(2), z:+drive.z.toFixed(2), a:+drive.ang.toFixed(3)};
     try{ conn.send(msg); }catch(e){} } }
   if(!NET.fig){ if(!on) return; netMakeFriend(); }
   const f = NET.fig, u = f.userData, d = on ? NET.last : null;
@@ -2587,7 +2675,7 @@ function netTick(dt){
   const k = Math.min(1, dt*10);
   if(d.v){ f.visible = false; const v = d.v.t==='car' ? NET.car : NET.moto, o = d.v.t==='car' ? NET.moto : NET.car; o.visible = false;
     if(!v.visible){ v.position.set(d.v.x, 0, d.v.z); v.rotation.y = d.v.a; }
-    v.visible = !inside; v.position.x += (d.v.x - v.position.x)*k; v.position.z += (d.v.z - v.position.z)*k;
+    v.visible = !inside; v.position.x += (d.v.x - v.position.x)*k; v.position.z += (d.v.z - v.position.z)*k; v.position.y += ((d.v.y||0) - v.position.y)*k;
     let da = d.v.a - v.rotation.y; da = Math.atan2(Math.sin(da), Math.cos(da)); v.rotation.y += da*k; return; }
   NET.car.visible = NET.moto.visible = false;
   if(!f.visible){ f.position.set(d.p[0], d.p[1], d.p[2]); f.rotation.y = d.r; }

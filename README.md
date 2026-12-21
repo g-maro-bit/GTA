@@ -14,6 +14,8 @@ Os aparelhos precisam de internet. A conexão é direta entre eles (WebRTC). O s
 
 ## Versão Brasília
 
+**Tesourinhas:** a via entre as quadras não cruza o Eixo no nível da rua. Ela desce numa trincheira com muros de arrimo e passa por baixo dos viadutos do Eixão e dos dois Eixinhos. De cada lado do Eixão, duas rampas (uma ao norte, outra ao sul) sobem da trincheira e fazem a curva até o Eixinho, como as tesourinhas de Lucio Costa. As calçadas também passam por baixo, como as passagens de pedestres sob o Eixão. Os guarda-corpos impedem cair na trincheira.
+
 A cidade agora é um trecho **inspirado na Asa Sul de Brasília** (não é cópia de nenhum lugar real), em escala real (1 unidade = 1 metro), com uns 620 x 620 m jogáveis:
 
 - **Eixão** no meio: duas pistas de 3 faixas, sentido único cada uma, canteiro central com árvores e retornos nas pontas.
