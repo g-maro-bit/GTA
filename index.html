@@ -82,7 +82,23 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js");</script>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Cidade X">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<script>if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js");
+// instalar como aplicativo: no Android/Chrome o navegador oferece o botão; no iPhone/iPad é pelo menu Compartilhar
+let installEv = null; addEventListener('beforeinstallprompt', e=>{ e.preventDefault(); installEv = e; });
+function installApp(){
+  if(installEv){ installEv.prompt(); installEv.userChoice.finally(()=>{ installEv = null; }); return; }
+  const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints > 1);
+  const m = document.getElementById('mpmsg');
+  m.innerHTML = ios ? 'No iPhone/iPad (Safari): toque em <b>Compartilhar ⬆️</b> e depois em <b>Adicionar à Tela de Início</b>.'
+                    : 'No Android (Chrome): toque no menu <b>⋮</b> e depois em <b>Instalar app</b> ou <b>Adicionar à tela inicial</b>.';
+}
+addEventListener('DOMContentLoaded', ()=>{ const standalone = matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches || navigator.standalone;
+  const b = document.getElementById('mpinstall'); if(b){ if(standalone) b.style.display = 'none'; b.onclick = installApp; } });
+</script>
 </head>
 <body>
 <div id="hud" style="display:none">
@@ -129,7 +145,7 @@
   </div>
   <div style="display:flex;flex-direction:column;align-items:center;gap:10px">
     <button id="play">JOGAR</button>
-    <div id="mp"><button id="mphost">👥 CRIAR SALA (2 jogadores)</button><button id="mpjoin">🔑 ENTRAR NA SALA</button></div>
+    <div id="mp"><button id="mphost">👥 CRIAR SALA (2 jogadores)</button><button id="mpjoin">🔑 ENTRAR NA SALA</button><button id="mpinstall">📲 INSTALAR APP</button></div>
     <div id="mpjoinbox"><input id="mpcode" type="tel" inputmode="numeric" maxlength="4" placeholder="0000" autocomplete="off"><button id="mpgo">ENTRAR</button></div>
     <div id="mpmsg"></div>
   </div>
