@@ -1,5 +1,5 @@
 // Rede primeiro (o jogo sempre pega a versão nova); sem internet, usa a cópia guardada.
-const CACHE = 'cidadex-v1';
+const CACHE = 'cidadex-v2';
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
