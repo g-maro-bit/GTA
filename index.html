@@ -286,6 +286,7 @@ road('z', -EXR, -290, 290, EXW, 3,  1, 'eixao', 20);        // Eixão, pista oes
 road('z',  EXR, -290, 290, EXW, 3, -1, 'eixao', 20);        // Eixão, pista leste (sentido -z)
 road('x', -290, -EXR, EXR, 8, 1, -1, 'retorno', 8);         // retornos nas pontas do trecho
 road('x',  290, -EXR, EXR, 8, 1,  1, 'retorno', 8);
+for(const z of [-290,290]) for(const s of [-1,1]) road('x', z, Math.min(s*EXR, s*EIX), Math.max(s*EXR, s*EIX), 8, 1, 0, 'retorno', 8);   // alças: Eixão <-> Eixinhos
 road('z', -EIX, -298, 298, EIW, 2, 0, 'eixinho', 13);       // Eixinho W
 road('z',  EIX, -298, 298, EIW, 2, 0, 'eixinho', 13);       // Eixinho L
 road('x', 0, -300, 300, 9, 1, 0, 'via', 10).cut = true;     // via entre as quadras, com o comércio local (passa por baixo do Eixo)
@@ -1508,10 +1509,11 @@ const CAR_COLS = [0xc0281c,0x1f3f8f,0xf2f2f2,0x222222,0x9a9a9a,0xd4a017,0x2e6b3a
 const MOTO_COLS = [0xe3000b,0x111111,0x0055bf,0xffd21f,0xff7e14,0xa5ca18];
 function setCruise(c){ c.cruise = c.e.road.sp*(c.type==='moto'?1.1:1)*(0.85+Math.random()*0.3); }
 {
-  const pickC = a => a[Math.floor(Math.random()*a.length)];
+  let tseed = 777; const trnd = () => { tseed = tseed + 0x6D2B79F5 | 0; let t = Math.imul(tseed ^ tseed >>> 15, 1 | tseed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };   // sorteio fixo: os 2 aparelhos montam o mesmo trânsito
+  const pickC = a => a[Math.floor(trnd()*a.length)];
   const GE = EDGES.filter(e=>e.road.kind!=='retorno' && e.len > 20), tot = GE.reduce((a,e)=>a+e.len*e.road.lanes,0);
-  const randEdge = ()=>{ let r = Math.random()*tot; for(const e of GE){ r -= e.len*e.road.lanes; if(r <= 0) return e; } return GE[0]; };
-  const addAI = (type, n)=>{ let k=0, tries=0; while(k<n && tries++<800){ const e = randEdge(), R = e.road, dir = R.oneway || (Math.random()<0.5?-1:1), lane = Math.floor(Math.random()*R.lanes), t = rr(e.a+6, e.b-6);
+  const randEdge = ()=>{ let r = trnd()*tot; for(const e of GE){ r -= e.len*e.road.lanes; if(r <= 0) return e; } return GE[0]; };
+  const addAI = (type, n)=>{ let k=0, tries=0; while(k<n && tries++<800){ const e = randEdge(), R = e.road, dir = R.oneway || (trnd()<0.5?-1:1), lane = Math.floor(trnd()*R.lanes), t = e.a+6+trnd()*(e.len-12);
       if(traffic.some(o=>o.mode==='ai' && o.e===e && o.lane===lane && o.dir===dir && Math.abs(o.t-t) < 14)) continue;
       const c = {type, mode:'ai', e, dir, lane, t, lat:0, v:0, cruise:0, col:pickC(type==='moto'?MOTO_COLS:CAR_COLS), rider: type==='moto', jacket:pickC([0x222222,0x2b3a67,0x6b3e1e,0x8b0000]), x:0, z:0, ang:0};
       setCruise(c); traffic.push(c); k++; } };
@@ -1520,7 +1522,7 @@ function setCruise(c){ c.cruise = c.e.road.sp*(c.type==='moto'?1.1:1)*(0.85+Math
   const spots = PARK.filter(p=>p.solid && Math.abs(p.x) < HALF-4 && Math.abs(p.z) < HALF-4);
   const vehShops = shops.filter(sd=>sd.type==='car' || sd.type==='moto');
   const free = spots.filter(p=>!vehShops.some(sd=>Math.abs(p.x-sd.door.x) < 9 && Math.abs(p.z-sd.door.z) < 14));
-  for(let i=0;i<34 && free.length;i++){ const p = free.splice(Math.floor(Math.random()*free.length),1)[0]; const moto = i%5===4;
+  for(let i=0;i<34 && free.length;i++){ const p = free.splice(Math.floor(trnd()*free.length),1)[0]; const moto = i%5===4;
     traffic.push({type: moto?'moto':'car', mode:'parked', x:p.x, z:p.z, ang:p.ang, v:0, col:pickC(moto?MOTO_COLS:CAR_COLS), rider:false}); }
   traffic.push({type:'car', mode:'hidden', getaway:true, x:0, z:0, ang:0, v:0, col:0x111111, rider:false, axis:'x', r:0, dir:1, t:0});
   // na frente das lojas de carro e de moto
@@ -1598,7 +1600,7 @@ function renderTraffic(){
   Object.values(T).forEach(m=>m.instanceMatrix.needsUpdate = true);
 }
 function updateTraffic(dt, heroP){
-  const obst = []; if(!drive) obst.push(heroP); walkers.forEach(w=>{ if(w.f.visible) obst.push(w.f.position); });
+  const obst = []; if(!drive) obst.push(heroP); if(NET.fig && NET.fig.visible && !NET.last?.v) obst.push(NET.fig.position); walkers.forEach(w=>{ if(w.f.visible) obst.push(w.f.position); });
   for(const c of traffic){
     if(c.mode!=='ai') continue;
     const fx = Math.cos(c.ang), fz = -Math.sin(c.ang), e = c.e;
@@ -1636,7 +1638,7 @@ let drive = null;
 const carBtn = document.getElementById('car');
 function nearestVehicle(p){
   let best = null, bd = 1e9;
-  for(const c of traffic){ if(c.mode==='driven' || c.mode==='hidden' || c.mode==='escape' || (c.type==='moto' && c.rider)) continue; const d = Math.hypot(c.x-p.position.x, c.z-p.position.z); const lim = c.type==='car' ? 3.8 : 2.8; if(d < lim && d < bd){ bd = d; best = c; } }
+  for(const c of traffic){ if(c.mode==='driven' || c.mode==='remote' || c.mode==='hidden' || c.mode==='escape' || (c.type==='moto' && c.rider)) continue; const d = Math.hypot(c.x-p.position.x, c.z-p.position.z); const lim = c.type==='car' ? 3.8 : 2.8; if(d < lim && d < bd){ bd = d; best = c; } }
   return best;
 }
 function enterVehicle(c){
@@ -1701,7 +1703,7 @@ function applyTime(){
   headMat.color.setHex(0xd8d8d8).lerp(new THREE.Color(0xfff6d0), night); tailMat.color.setHex(0x8a1010).lerp(new THREE.Color(0xff2020), night);
   document.getElementById('daynight').textContent = d > 0.5 ? '🌙 Noite' : '☀️ Dia';
 }
-document.getElementById('daynight').onclick = ()=>{ tod = daylight > 0.5 ? 0.66 : 0.06; applyTime(); refreshEnv(); };
+document.getElementById('daynight').onclick = ()=>{ tod = daylight > 0.5 ? 0.66 : 0.06; applyTime(); refreshEnv(); if(typeof NET!=='undefined') NET.todReq = {v:tod, n:(NET.todReq?.n||0)+1}; };
 
 // ---------- (moedas do jogo antigo: desativadas) ----------
 const coins = [];
@@ -1949,7 +1951,7 @@ function policeTurn(c, node, p){
     let d = node===goal ? edgePoint(o.e, p.x, p.z).d : o.e.len + DIST[other.id][goal.id];
     if(o.e===c.e && o.dir===-c.dir) d += 30;   // evita dar meia-volta à toa
     if(d < bd){ bd = d; best = o; } }
-  enterEdge(c, best);
+  enterEdge(c, best || node.out[0]);
 }
 // sai do modo "direto" e volta para a via mais perto, no sentido que leva ao ladrão
 function policeToRoad(c, p){
@@ -2610,7 +2612,9 @@ document.getElementById('play').onclick = ()=>{
 // ---------- 2 jogadores: cada um no seu aparelho, ligados por um código de sala ----------
 // A conexão é direta entre os aparelhos (WebRTC, com a biblioteca PeerJS em vendor/). O servidor público do PeerJS só
 // apresenta um aparelho ao outro. Cada aparelho roda a sua cidade; só os dois ladrões (e o carro de cada um) são trocados.
-const NET = {peer:null, conn:null, code:'', host:false, last:null, sendT:0, fig:null, car:null, moto:null, tag:null};
+const NET = {peer:null, conn:null, code:'', host:false, last:null, sendT:0, worldT:0, world:null, fig:null, car:null, moto:null, tag:null, remoteV:null, todN:0, ghosts:[]};
+// Cidade única: quem cria a sala é o "dono" da cidade. Ele manda para o outro aparelho, várias vezes por segundo, o trânsito,
+// os pedestres e a hora do dia. Cada um continua com a sua polícia, mas vê as viaturas que estão atrás do amigo.
 const NET_PREFIX = 'cidadex-sala-v1-';
 function netOpts(){ const q = new URLSearchParams(location.search).get('peer'); if(!q) return {debug:0};
   const [host, port] = q.split(':'); return {host, port:+port||9000, path:'/', secure:false, debug:0}; }
@@ -2619,8 +2623,8 @@ function netWire(conn){
   if(NET.conn && NET.conn !== conn) try{ NET.conn.close(); }catch(e){}
   NET.conn = conn;
   conn.on('open', ()=>{ toast('👥 Amigo conectado!'); netStatus('✅ Conectado! Código <b>'+NET.code+'</b>'); if(!NET.host && !playing){ document.getElementById('play').click(); heroes[current].position.x += 3; } netStatus(document.getElementById('mpmsg').innerHTML); });
-  conn.on('data', d=>{ if(d && d.p) NET.last = d; });
-  conn.on('close', ()=>{ if(NET.conn===conn){ NET.conn = null; NET.last = null; toast('👥 O amigo saiu'); netStatus(NET.host ? 'Sala <b>'+NET.code+'</b> · esperando o amigo…' : 'Conexão caiu. Entre de novo com o código.'); } });
+  conn.on('data', d=>{ if(!d) return; if(d.p) NET.last = d; if(d.w && !NET.host) NET.world = d; });
+  conn.on('close', ()=>{ if(NET.conn===conn){ NET.conn = null; NET.last = null; netWorldEnd(); toast('👥 O amigo saiu'); netStatus(NET.host ? 'Sala <b>'+NET.code+'</b> · esperando o amigo…' : 'Conexão caiu. Entre de novo com o código.'); } });
   conn.on('error', ()=>{});
 }
 function netHost(){
@@ -2665,14 +2669,29 @@ function netTick(dt){
   if(on && playing){ NET.sendT -= dt; if(NET.sendT <= 0){ NET.sendT = 0.08;
     const p = heroes[current], u = p.userData;
     const msg = {p:[+p.position.x.toFixed(2), +p.position.y.toFixed(2), +p.position.z.toFixed(2)], r:+p.rotation.y.toFixed(3), s:+(u.speedNow||0).toFixed(2), g:u.onGround?1:0, a:u.aim?1:0, in: inside ? inside.name : ''};
-    if(drive) msg.v = {t:drive.type, x:+drive.x.toFixed(2), y:+(drive.y||0).toFixed(2), z:+drive.z.toFixed(2), a:+drive.ang.toFixed(3)};
+    if(police.length) msg.pol = police.map(c=>[+c.x.toFixed(1), +(c.y||0).toFixed(2), +c.z.toFixed(1), +c.ang.toFixed(2)]);
+    if(NET.todReq) msg.tq = NET.todReq;
+    if(drive) msg.v = {i:traffic.indexOf(drive), t:drive.type, x:+drive.x.toFixed(2), y:+(drive.y||0).toFixed(2), z:+drive.z.toFixed(2), a:+drive.ang.toFixed(3)};
     try{ conn.send(msg); }catch(e){} } }
+  if(on && NET.host){ NET.worldT -= dt; if(NET.worldT <= 0){ NET.worldT = 0.15;
+    const M = {ai:0, parked:1, hidden:2, driven:3, remote:3, escape:0};
+    const w = {w:1, tod:+tod.toFixed(4), tr:traffic.map(c=>[+c.x.toFixed(2), +(c.y||0).toFixed(2), +c.z.toFixed(2), +c.ang.toFixed(3), M[c.mode] ?? 1, +(c.v||0).toFixed(1)]),
+      wk:walkers.map(w=>[+w.t.toFixed(2), w.dir])};
+    try{ conn.send(w); }catch(e){} } }
+  if(on && NET.host) netHostApply(dt);
+  netGhosts(on ? NET.last : null, dt);
   if(!NET.fig){ if(!on) return; netMakeFriend(); }
   const f = NET.fig, u = f.userData, d = on ? NET.last : null;
   const sameRoom = d && (d.in || '') === (inside ? inside.name : '');
   if(!d || !sameRoom){ f.visible = NET.car.visible = NET.moto.visible = false; return; }
   const sc = inside ? inScene : scene; if(f.parent !== sc) sc.add(f);
   const k = Math.min(1, dt*10);
+  if(d.v && d.v.i >= 0){ NET.car.visible = NET.moto.visible = false;
+    // o veículo do amigo é um dos carros da cidade (o dono da sala posiciona; o outro recebe pela cidade)
+    if(d.v.t==='moto' && !inside){ f.visible = true; f.position.set(d.v.x, (d.v.y||0)+0.15, d.v.z); f.rotation.y = d.v.a + Math.PI/2; u.speedNow = 0; u.onGround = true; u.aim = false; animateFig(f, dt, t);
+      u.legs.forEach(l=>l.rotation.x=-1.35); u.arms.forEach(a=>{ a.rotation.x=-1.25; a.rotation.z=0; }); }
+    else f.visible = false;
+    return; }
   if(d.v){ f.visible = false; const v = d.v.t==='car' ? NET.car : NET.moto, o = d.v.t==='car' ? NET.moto : NET.car; o.visible = false;
     if(!v.visible){ v.position.set(d.v.x, 0, d.v.z); v.rotation.y = d.v.a; }
     v.visible = !inside; v.position.x += (d.v.x - v.position.x)*k; v.position.z += (d.v.z - v.position.z)*k; v.position.y += ((d.v.y||0) - v.position.y)*k;
@@ -2683,6 +2702,40 @@ function netTick(dt){
   if(f.position.distanceTo(_v1.set(d.p[0], d.p[1], d.p[2])) > 25) f.position.copy(_v1); else f.position.lerp(_v1, k);
   let da = d.r - f.rotation.y; da = Math.atan2(Math.sin(da), Math.cos(da)); f.rotation.y += da*k;
   u.speedNow = d.s; u.onGround = !!d.g; u.aim = !!d.a; u.flying = u.gliding = false; animateFig(f, dt, t);
+}
+// dono da sala: o carro que o amigo dirige anda pela cidade conforme o amigo manda; o pedido de dia/noite do amigo vale
+function netHostApply(dt){
+  const d = NET.last, i = d && d.v && d.v.i >= 0 && d.v.i < traffic.length ? d.v.i : -1;
+  if(NET.remoteV && NET.remoteV !== traffic[i]){ const c = NET.remoteV; if(c.mode==='remote'){ c.mode = 'parked'; c.v = 0; } NET.remoteV = null; }
+  if(i >= 0){ const c = traffic[i]; if(c !== drive){ if(c.mode !== 'remote'){ c.mode = 'remote'; if(c.type==='moto') c.rider = false; c.x = d.v.x; c.z = d.v.z; c.ang = d.v.a; }
+      NET.remoteV = c; const k = Math.min(1, dt*10); c.x += (d.v.x-c.x)*k; c.z += (d.v.z-c.z)*k; c.y = d.v.y||0; let da = d.v.a-c.ang; da = Math.atan2(Math.sin(da), Math.cos(da)); c.ang += da*k; } }
+  if(d && d.tq && d.tq.n !== NET.todN){ NET.todN = d.tq.n; tod = d.tq.v; applyTime(); refreshEnv(); }
+}
+function netWorldEnd(){ if(NET.remoteV){ NET.remoteV.mode = 'parked'; NET.remoteV = null; }
+  if(NET.world){ NET.world = null; traffic.forEach(c=>{ if(c.mode==='remote'){ c.mode = 'parked'; c.v = 0; } }); } }
+const netGuestWorld = ()=>!NET.host && NET.world && NET.conn && NET.conn.open;
+// quem entrou na sala: a cidade vem do dono (os carros deslizam até a posição recebida)
+const MODES = ['ai','parked','hidden','remote'];
+function netApplyWorld(dt){
+  const W = NET.world, k = Math.min(1, dt*8);
+  if(W.tod !== NET.lastTod){ NET.lastTod = W.tod; tod = W.tod; }
+  W.tr.forEach((r,i)=>{ const c = traffic[i]; if(!c || c === drive) return;
+    const m = MODES[r[4]]; if(c.mode !== m){ if(m==='remote' && c.type==='moto') c.rider = false; if(m==='ai' && c.type==='moto' && c.mode!=='ai') c.rider = true; c.mode = m; }
+    const far = Math.abs(r[0]-c.x) + Math.abs(r[2]-c.z) > 25;
+    if(far || m!=='ai' && m!=='remote'){ c.x = r[0]; c.z = r[2]; c.ang = r[3]; }
+    else { c.x += (r[0]-c.x)*k; c.z += (r[2]-c.z)*k; let da = r[3]-c.ang; da = Math.atan2(Math.sin(da), Math.cos(da)); c.ang += da*k; }
+    c.y = r[1]; c.v = r[5]; });
+  if(W.wk && W !== NET.wkApplied){ NET.wkApplied = W; W.wk.forEach((r,i)=>{ const w = walkers[i]; if(w && !w.rob && !(w.flee > 0)){ w.t = r[0]; w.dir = r[1]; } }); }
+}
+// viaturas que estão perseguindo o amigo (só aparecem; quem prende é a polícia de cada um)
+function netGhosts(d, dt){
+  const list = d && !inside && !(d.in) ? (d.pol || []) : [];
+  while(NET.ghosts.length < list.length){ const g = policeCarMesh(); scene.add(g); NET.ghosts.push(g); }
+  NET.ghosts.forEach((g,i)=>{ const r = list[i]; g.visible = !!r; if(!r) return;
+    if(Math.abs(g.position.x-r[0]) + Math.abs(g.position.z-r[2]) > 25){ g.position.set(r[0], r[1], r[2]); g.rotation.y = r[3]; }
+    const k = Math.min(1, dt*10); g.position.x += (r[0]-g.position.x)*k; g.position.z += (r[2]-g.position.z)*k; g.position.y = r[1];
+    let da = r[3]-g.rotation.y; da = Math.atan2(Math.sin(da), Math.cos(da)); g.rotation.y += da*k;
+    const bl = Math.floor(t*5)%2, [rl,bb] = g.userData.lights; rl.material.color.setHex(bl?0xff2020:0x440000); bb.material.color.setHex(bl?0x001144:0x2050ff); });
 }
 // no minimapa: o amigo é uma seta azul
 function netMap(VX, VZ, big){
@@ -2707,7 +2760,7 @@ function update(dt){
   t += dt;
   tod = (tod + dt/DAY_LEN) % 1; applyTime();
   envTimer += dt; if(envTimer > 3){ envTimer = 0; refreshEnv(); }
-  if(!inside) updateTraffic(dt, heroes[current].position);
+  if(netGuestWorld()) netApplyWorld(dt); else if(!inside) updateTraffic(dt, heroes[current].position);
   coins.forEach((c,i)=>{
     if(c.visible){ c.position.y = c.y + Math.sin(t*3+i)*0.15; _e.set(Math.PI/2, 0, t*2.2+i); _q.setFromEuler(_e); _m.compose(c.position,_q,_one); }
     else _m.compose(c.position,_q,_zero);
@@ -2894,7 +2947,7 @@ function loop(){
 }
 loop();
 addEventListener('resize', ()=>{ camera.aspect=innerWidth/innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth,innerHeight); });
-window.__game = {NET, netHost, netJoin, step:(n,dt=0.05)=>{ for(let i=0;i<n;i++) update(dt); }, NODES, EDGES, SPAWN, police, lock, startLockpick, lockPress, nearLockedDoor, takeLoot, buyClothes, openArcade, closeArcade, arcade, room:()=>room, cycleWeapon, grab, setFP:v=>firstPerson=v, walkers, thief, select:i=>select(i), hp:()=>heroes[current].userData.hp, hurt, isEating:()=>!!eat, crime, startCrime, getaway:()=>getaway, catchAll:()=>crime.robbers.forEach(catchRobber), traffic, toggleDrive, isDriving:()=>!!drive, setTod:v=>{tod=v; applyTime(); refreshEnv();}, setYaw:v=>{camYaw=v;}, heroes, people, zones, shops, select, enterShop, exitShop, setPow:v=>{powHeld=v;}, isInside:()=>!!inside, reset:resetGame, setJump:v=>{jumpHeld=v;}, start:()=>document.getElementById('play').click(), teleport:(x,y,z)=>{ heroes[current].position.set(x,y,z); }, camPos};
+window.__game = {NET, netHost, netJoin, getTod:()=>tod, step:(n,dt=0.05)=>{ for(let i=0;i<n;i++) update(dt); }, NODES, EDGES, SPAWN, police, lock, startLockpick, lockPress, nearLockedDoor, takeLoot, buyClothes, openArcade, closeArcade, arcade, room:()=>room, cycleWeapon, grab, setFP:v=>firstPerson=v, walkers, thief, select:i=>select(i), hp:()=>heroes[current].userData.hp, hurt, isEating:()=>!!eat, crime, startCrime, getaway:()=>getaway, catchAll:()=>crime.robbers.forEach(catchRobber), traffic, toggleDrive, isDriving:()=>!!drive, setTod:v=>{tod=v; applyTime(); refreshEnv();}, setYaw:v=>{camYaw=v;}, heroes, people, zones, shops, select, enterShop, exitShop, setPow:v=>{powHeld=v;}, isInside:()=>!!inside, reset:resetGame, setJump:v=>{jumpHeld=v;}, start:()=>document.getElementById('play').click(), teleport:(x,y,z)=>{ heroes[current].position.set(x,y,z); }, camPos};
 });
 </script>
 </body>

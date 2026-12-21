@@ -8,7 +8,9 @@ Jogo 3D de navegador, de mundo aberto e inspirado em jogos de crime na cidade gr
 2. No segundo, toque em **🔑 ENTRAR NA SALA**, digite o código e toque em ENTRAR. O jogo começa sozinho.
 3. No primeiro, toque em **JOGAR**.
 
-Cada um vê o outro na cidade: o amigo usa roupa azul e tem a placa AMIGO em cima. No minimapa ele aparece como uma seta azul, e quando dirige você vê o carro ou a moto dele. Cada aparelho roda a sua própria cidade (trânsito, polícia, dinheiro e estrelas são de cada um). Só a posição dos dois ladrões é trocada.
+A cidade é uma só: o aparelho de quem criou a sala manda para o outro o trânsito, os pedestres e a hora do dia. Os dois veem os mesmos carros nos mesmos lugares. O amigo usa roupa azul, tem a placa AMIGO em cima e aparece no minimapa como uma seta azul. O carro que um está dirigindo fica trancado para o outro. Cada um tem a sua polícia, o seu dinheiro e as suas estrelas, mas você vê as viaturas que estão atrás do amigo.
+
+**Instalar como aplicativo:** toque em **📲 INSTALAR APP** na tela inicial. No Android (Chrome) aparece o pedido de instalação. No iPhone/iPad (Safari) o botão explica o caminho: Compartilhar ⬆️ e depois Adicionar à Tela de Início.
 
 Os aparelhos precisam de internet. A conexão é direta entre eles (WebRTC). O servidor público gratuito do PeerJS só serve para um aparelho achar o outro pelo código.
 
