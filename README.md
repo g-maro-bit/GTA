@@ -2,6 +2,21 @@
 
 Jogo 3D de navegador, de mundo aberto e inspirado em jogos de crime na cidade grande: você é um ladrão numa cidade com carros, motos, lojas e pedestres.
 
+## Versão Brasília
+
+A cidade agora é um trecho **inspirado na Asa Sul de Brasília** (não é cópia de nenhum lugar real), em escala real (1 unidade = 1 metro), com uns 620 x 620 m jogáveis:
+
+- **Eixão** no meio: duas pistas de 3 faixas, sentido único cada uma, canteiro central com árvores e retornos nas pontas.
+- **Eixinhos** W e L (2 faixas por sentido) e uma **via entre as quadras**, que cruza tudo.
+- **4 superquadras** com cinturão de árvores, 12 blocos residenciais de 6 andares **sobre pilotis** (janelas em fita, faixas de pastilha, caixa de escada de **cobogó**), estacionamento e parquinho.
+- **Comércio local** entre as quadras: blocos baixos com marquise, lojas no térreo e estacionamento na frente. As 20 lojas em que dá para entrar ficam aqui; as outras vitrines são de enfeite (padaria, farmácia...), com nomes genéricos.
+- **6 residências** (Blocos A a F) nos prédios sobre pilotis, com a porta no núcleo do térreo: abre com lockpick.
+- **Igreja modernista genérica** (abóbada de concreto, painel de azulejos e campanário) e a **praça** onde o ladrão começa.
+- Ipês amarelos e rosas, gramado do cerrado e céu azul. Fora da faixa da polícia, mais superquadras de cenário.
+- O trânsito, as viaturas e os pedestres seguem essa rede de vias: os carros respeitam a mão de cada pista, esperam nos cruzamentos e fazem curvas e retornos; a polícia calcula o caminho mais curto pelas vias até o ladrão e, quando chega perto, corta pelo gramado.
+
+O traçado foi desenhado à mão, só com as ideias gerais da Asa Sul (sem dados do OpenStreetMap). O protótipo aprovado está em `prototipos/brasilia.html`.
+
 - Pegue a arma (✋ PEGAR), renda pessoas na rua (🔫 RENDER): elas levantam as mãos, entregam o dinheiro e fogem.
 - Botão da arma troca entre 👊 soco e 🔫 arma; 🏃 correr, 🧎 agachar, 🔓 abrir carro.
 - Dirija carros em primeira pessoa (botão 👁 VISÃO troca a câmera).
@@ -9,12 +24,14 @@ Jogo 3D de navegador, de mundo aberto e inspirado em jogos de crime na cidade gr
 - Loja de roupa: ✋ PEGAR no balcão compra roupa nova (R$ 60) e troca a cor da roupa do ladrão; com roupa nova a polícia para de procurar.
 - Estrelas de procurado (★): cada assalto sobe uma estrela e as viaturas perseguem o ladrão pelas ruas. Se encostarem, ele é preso (perde o dinheiro e a arma). Longe da polícia, ou escondido numa loja, as estrelas vão caindo.
 - Loja de videogame: os fliperamas funcionam (✋ PEGAR perto de um): jogo da cobrinha com setas na tela.
-- 6 residências (3 casas e 3 prédios) com porta trancada: perto da porta aparece 🔓 LOCKPICK. No minijogo, aperte 🔧 TENSOR e 🔑 GAZUA juntos quando a agulha passar na faixa verde (3 pinos abrem; 3 erros quebram a gazua). Lá dentro, ✋ PEGAR na cômoda pega o dinheiro, mas dispara o alarme (+1 estrela).
+- 6 residências (Blocos A a F, prédios sobre pilotis) com porta trancada no térreo: perto da porta aparece 🔓 LOCKPICK. No minijogo, aperte 🔧 TENSOR e 🔑 GAZUA juntos quando a agulha passar na faixa verde (3 pinos abrem; 3 erros quebram a gazua). Lá dentro, ✋ PEGAR na cômoda pega o dinheiro, mas dispara o alarme (+1 estrela).
 - No computador: L abre o lockpick, J e K são os dois botões.
 - Estética realista: nada de peças de montar.
 
 Nasceu da v11 de `g-maro-bit/super-herois` (sem os heróis).
 
 ## Créditos
+
+Cidade (prédios, vias, texturas de fachada, cobogó, azulejos, gramado e placas): tudo desenhado por código no próprio `index.html`, sem imagens de terceiros.
 
 Personagens humanos: Quaternius (https://quaternius.com), licença CC0 1.0 (domínio público), em `models/` com o texto da licença. three.js (MIT) em `vendor/`. Ícones (`icons/`) desenhados para a Cidade X por script (silhueta de prédios e um X), sem arte de terceiros.
